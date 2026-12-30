@@ -15,6 +15,14 @@ export const DATE_FORMATS = {
 
 const pad = (n) => String(n).padStart(2, '0');
 
+export function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export const formatTime = (iso) =>
+  new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
+
 export function formatDate(iso, format) {
   const [y, m, d] = iso.split('-').map(Number);
   return (DATE_FORMATS[format] || DATE_FORMATS['Month YYYY'])(y, m, d);

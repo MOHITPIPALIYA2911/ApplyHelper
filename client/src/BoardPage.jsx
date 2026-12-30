@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { mdiDomain, mdiDownload } from '@mdi/js';
+import { mdiBullhorn, mdiDomain, mdiDownload, mdiLogout } from '@mdi/js';
 import { api, fileUrl, formatSize } from './api.js';
 import { buildSections, copyText, DATE_FORMATS, formatDate } from './board.js';
 
@@ -102,6 +102,7 @@ export default function BoardPage({ user, onLogout }) {
   const [error, setError] = useState('');
   const [tab, setTab] = useState('all');
   const [toast, setToast] = useState('');
+  const [unread, setUnread] = useState(false);
   const timer = useRef();
   const location = useLocation();
   const navigate = useNavigate();
@@ -114,6 +115,16 @@ export default function BoardPage({ user, onLogout }) {
       })
       .catch((e) => setError(e.message));
     return () => clearTimeout(timer.current);
+  }, []);
+
+  // Check for new announcements on opening the board and on coming back to this tab.
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === 'visible') api('/announcements/unread').then((d) => setUnread(d.unread)).catch(() => {});
+    };
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
   }, []);
 
   const sections = useMemo(() => (profile ? buildSections(profile) : []), [profile]);
@@ -152,7 +163,15 @@ export default function BoardPage({ user, onLogout }) {
       <header className="board-head">
         <div className="row between">
           <div className="brand small-brand"><img src="/favicon.svg" alt="" width="22" height="22" /> {user.name}</div>
-          <button className="link" onClick={onLogout}>Switch</button>
+          <div className="row head-icons">
+            <button type="button" className="icon-btn" aria-label="Log out" title="Log out" onClick={onLogout}>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={mdiLogout} fill="currentColor" /></svg>
+            </button>
+            <Link className="icon-btn" to="/announcements" title="Announcements" aria-label={unread ? 'Announcements, new' : 'Announcements'}>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={mdiBullhorn} fill="currentColor" /></svg>
+              {unread && <span className="dot" />}
+            </Link>
+          </div>
         </div>
         <nav className="tabs">
           {tabs.map(([k, t]) => (

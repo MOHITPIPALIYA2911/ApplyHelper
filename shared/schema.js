@@ -130,6 +130,14 @@ export const COMPANY_FIELDS = [
   { key: 'notes', label: 'Notes', type: 'textarea', wide: true },
 ];
 
+export const ANNOUNCEMENT_ITEM_FIELDS = [
+  { key: 'company', label: 'Company' },
+  { key: 'link', label: 'Link', type: 'url' },
+  { key: 'other', label: 'Other' },
+];
+
+export const MAX_ANNOUNCEMENTS = 500;
+export const MAX_ANNOUNCEMENT_ITEMS = 50;
 export const MAX_COMPANIES = 1000;
 export const MAX_LOG = 200;
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -169,12 +177,25 @@ function cleanObject(src, fields) {
   return out;
 }
 
+// Stored links always start with http(s), so they are safe to open.
+const normalizeLink = (link) => (link && !/^https?:\/\//i.test(link) ? `https://${link}` : link);
+
 export function normalizeCompany(input) {
   const out = cleanObject(input, COMPANY_FIELDS);
   if (!COMPANY_STATUSES.includes(out.status)) out.status = COMPANY_STATUSES[0];
-  // Stored links always start with http(s), so they are safe to open from the table.
-  if (out.link && !/^https?:\/\//i.test(out.link)) out.link = `https://${out.link}`;
+  out.link = normalizeLink(out.link);
   return out;
+}
+
+// "structured" holds a list of companies, "rough" holds free text.
+export function normalizeAnnouncement(input) {
+  if (input?.kind !== 'structured') return { kind: 'rough', text: clean(input?.text, { type: 'textarea' }), items: [] };
+  const items = (Array.isArray(input.items) ? input.items : [])
+    .map((item) => cleanObject(item, ANNOUNCEMENT_ITEM_FIELDS))
+    .filter((item) => Object.values(item).some(Boolean))
+    .slice(0, MAX_ANNOUNCEMENT_ITEMS)
+    .map((item) => ({ ...item, link: normalizeLink(item.link) }));
+  return { kind: 'structured', text: '', items };
 }
 
 // One line per changed field, for the company's log.

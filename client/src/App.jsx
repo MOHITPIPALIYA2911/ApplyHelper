@@ -4,6 +4,8 @@ import { api } from './api.js';
 import AuthPage from './AuthPage.jsx';
 import SetupPage from './SetupPage.jsx';
 import BoardPage from './BoardPage.jsx';
+import AnnouncementFormPage from './AnnouncementFormPage.jsx';
+import AnnouncementsPage from './AnnouncementsPage.jsx';
 import CompaniesPage from './CompaniesPage.jsx';
 import CompanyFormPage from './CompanyFormPage.jsx';
 
@@ -57,6 +59,8 @@ export default function App() {
       />
       {user.setupDone && (
         <>
+          <Route path="/announcements" element={<AnnouncementsPage />} />
+          <Route path="/announcements/new" element={<AnnouncementFormPage />} />
           <Route path="/companies" element={<CompaniesPage />} />
           <Route path="/companies/new" element={<CompanyFormPage />} />
           <Route path="/companies/:id/edit" element={<CompanyFormPage />} />

@@ -1,14 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from './api.js';
+import { today } from './board.js';
 import { Field } from './SetupPage.jsx';
 import { COMPANY_FIELDS, COMPANY_STATUSES } from '../../shared/schema.js';
-
-function today() {
-  const d = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
 
 export default function CompanyFormPage() {
   const { id } = useParams();
