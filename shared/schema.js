@@ -1,0 +1,155 @@
+// Field definitions shared by the server (validation) and the client (forms and board).
+
+export const GROUPS = [
+  {
+    key: 'personal',
+    title: 'Personal',
+    fields: [
+      { key: 'firstName', label: 'First name' },
+      { key: 'middleName', label: 'Middle name' },
+      { key: 'lastName', label: 'Last name' },
+      { key: 'email', label: 'Email', type: 'email' },
+      { key: 'countryCode', label: 'Country code', placeholder: '+91' },
+      { key: 'phone', label: 'Phone', type: 'tel' },
+      { key: 'dob', label: 'Date of birth', type: 'date', format: 'DD/MM/YYYY' },
+      { key: 'gender', label: 'Gender', type: 'select', options: ['Male', 'Female', 'Other'] },
+    ],
+  },
+  {
+    key: 'address',
+    title: 'Address',
+    fields: [
+      { key: 'line1', label: 'Address line 1', wide: true },
+      { key: 'line2', label: 'Address line 2', wide: true },
+      { key: 'city', label: 'City' },
+      { key: 'state', label: 'State' },
+      { key: 'pincode', label: 'Pincode' },
+      { key: 'country', label: 'Country', placeholder: 'India' },
+    ],
+  },
+  {
+    key: 'job',
+    title: 'Job details',
+    fields: [
+      { key: 'currentTitle', label: 'Current job title' },
+      { key: 'currentCompany', label: 'Current company' },
+      { key: 'totalExperience', label: 'Total experience', placeholder: '3 years' },
+      { key: 'noticePeriod', label: 'Notice period', placeholder: '30 days' },
+      { key: 'currentCtc', label: 'Current CTC', placeholder: '6 LPA' },
+      { key: 'expectedCtc', label: 'Expected CTC', placeholder: '8 LPA' },
+      { key: 'currentLocation', label: 'Current location' },
+      { key: 'preferredLocation', label: 'Preferred location' },
+    ],
+  },
+  {
+    key: 'links',
+    title: 'Links',
+    fields: [
+      { key: 'linkedin', label: 'LinkedIn', type: 'url' },
+      { key: 'github', label: 'GitHub', type: 'url' },
+      { key: 'portfolio', label: 'Portfolio', type: 'url' },
+      { key: 'leetcode', label: 'LeetCode', type: 'url' },
+    ],
+  },
+];
+
+export const LISTS = [
+  {
+    key: 'experience',
+    title: 'Experience',
+    item: 'Company',
+    titleKey: 'company',
+    fields: [
+      { key: 'company', label: 'Company' },
+      { key: 'title', label: 'Job title' },
+      { key: 'location', label: 'Location' },
+      { key: 'employmentType', label: 'Employment type', placeholder: 'Full time' },
+      { key: 'startDate', label: 'Date of joining', type: 'date' },
+      { key: 'endDate', label: 'End date', type: 'date' },
+      { key: 'current', label: 'I currently work here', type: 'checkbox' },
+      { key: 'description', label: 'Description', type: 'textarea', wide: true },
+    ],
+  },
+  {
+    key: 'education',
+    title: 'Education',
+    item: 'Education',
+    titleKey: 'course',
+    fields: [
+      { key: 'course', label: 'Course / Degree' },
+      { key: 'branch', label: 'Branch / Specialization' },
+      { key: 'university', label: 'University / College', wide: true },
+      { key: 'location', label: 'Location' },
+      { key: 'score', label: 'CGPA / Percentage' },
+      { key: 'startDate', label: 'Start of course', type: 'date' },
+      { key: 'endDate', label: 'End of course', type: 'date' },
+    ],
+  },
+  {
+    key: 'projects',
+    title: 'Projects',
+    item: 'Project',
+    titleKey: 'name',
+    fields: [
+      { key: 'name', label: 'Project name' },
+      { key: 'tech', label: 'Tech stack' },
+      { key: 'liveUrl', label: 'Live link', type: 'url' },
+      { key: 'repoUrl', label: 'GitHub link', type: 'url' },
+      { key: 'description', label: 'Description', type: 'textarea', wide: true },
+    ],
+  },
+  {
+    key: 'custom',
+    title: 'Custom answers',
+    item: 'Answer',
+    titleKey: 'label',
+    fields: [
+      { key: 'label', label: 'Label', wide: true, placeholder: 'Why do you want to join?' },
+      { key: 'value', label: 'Answer', type: 'textarea', wide: true },
+    ],
+  },
+];
+
+export const TEXTS = [
+  { key: 'summary', label: 'Summary / About me' },
+  { key: 'coverLetter', label: 'Cover letter' },
+];
+
+export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+export const MAX_FILES = 10;
+export const ALLOWED_EXT = ['pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg', 'txt'];
+
+const SHORT = 300;
+const LONG = 8000;
+const MAX_ITEMS = 30;
+
+function clean(value, field) {
+  if (field.type === 'checkbox') return value === true;
+  if (typeof value !== 'string') return '';
+  const max = field.type === 'textarea' ? LONG : SHORT;
+  const v = value.slice(0, max).trim();
+  if (field.type === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
+  return v;
+}
+
+function cleanObject(src, fields) {
+  const out = {};
+  for (const f of fields) out[f.key] = clean(src?.[f.key], f);
+  return out;
+}
+
+export function normalizeProfile(input = {}) {
+  const src = input && typeof input === 'object' ? input : {};
+  const out = {};
+  for (const g of GROUPS) out[g.key] = cleanObject(src[g.key], g.fields);
+  for (const l of LISTS) {
+    const arr = Array.isArray(src[l.key]) ? src[l.key].slice(0, MAX_ITEMS) : [];
+    out[l.key] = arr
+      .map((item) => cleanObject(item, l.fields))
+      .filter((item) => Object.values(item).some((v) => typeof v === 'string' && v));
+  }
+  for (const t of TEXTS) out[t.key] = clean(src[t.key], { type: 'textarea' });
+  const skills = Array.isArray(src.skills) ? src.skills : [];
+  out.skills = [...new Set(skills.filter((s) => typeof s === 'string').map((s) => s.trim().slice(0, 60)).filter(Boolean))].slice(0, 100);
+  return out;
+}

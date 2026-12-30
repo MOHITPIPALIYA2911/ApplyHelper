@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { font: 13px system-ui, sans-serif; width: 260px; margin: 12px; color: #1b1f2a; }
+      input { width: 100%; box-sizing: border-box; padding: 6px 8px; margin: 6px 0 8px; border: 1px solid #d3d7df; border-radius: 6px; }
+      button { padding: 6px 12px; border: 0; border-radius: 6px; background: #2f5bea; color: #fff; cursor: pointer; }
+      p { color: #6b7280; margin: 8px 0 0; }
+    </style>
+  </head>
+  <body>
+    <form id="form">
+      <label for="url"><strong>ApplyKit website address</strong></label>
+      <input id="url" required />
+      <button>Save</button>
+    </form>
+    <p id="status">Drag a document from ApplyKit onto any upload box.</p>
+    <script src="popup.js"></script>
+  </body>
+</html>
