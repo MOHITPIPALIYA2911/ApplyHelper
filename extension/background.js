@@ -50,6 +50,18 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     }, 1500);
     return;
   }
+  if (msg.type === 'open-window') {
+    getOrigin().then((origin) => {
+      if (sender.origin !== origin || !/^https?:\/\//i.test(msg.url)) return;
+      const { left, top, width, height } = msg.screen;
+      const half = Math.floor(width / 2);
+      // Right half of the screen, so ApplyKit can stay visible on the left.
+      return chrome.windows
+        .create({ url: msg.url, focused: true, left: left + half, top, width: width - half, height })
+        .catch(() => chrome.windows.create({ url: msg.url, focused: true }));
+    });
+    return;
+  }
   if (msg.type === 'get-file') {
     if (!pending || Date.now() - pending.at > 120000) {
       reply({ error: 'No document is being dragged.' });

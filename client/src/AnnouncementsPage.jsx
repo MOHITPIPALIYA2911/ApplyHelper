@@ -3,10 +3,15 @@ import { Link } from 'react-router-dom';
 import { api } from './api.js';
 import { formatTime, today } from './board.js';
 
+// The browser extension opens these in a new window; without it they open in a new tab.
+function JobLink({ href }) {
+  return <a href={href} target="_blank" rel="noopener noreferrer" data-applykit-window="">{href}</a>;
+}
+
 // Turns web addresses inside free text into links.
 function LinkedText({ text }) {
   return text.split(/(https?:\/\/[^\s<>"]+)/i).map((part, i) =>
-    i % 2 ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">{part}</a> : part,
+    i % 2 ? <JobLink key={i} href={part} /> : part,
   );
 }
 
@@ -78,7 +83,7 @@ export default function AnnouncementsPage() {
             <div className="ann-item" key={i}>
               <div className="grow">
                 <strong>{item.company}</strong>
-                {item.link && <div><a href={item.link} target="_blank" rel="noopener noreferrer">{item.link}</a></div>}
+                {item.link && <div><JobLink href={item.link} /></div>}
                 {item.other && <div className="muted">{item.other}</div>}
               </div>
               <button type="button" className="btn small" disabled={item.added || busy === `${a.id}:${i}`}
