@@ -6,6 +6,7 @@ A side panel for job applications. Save your details and documents once, then dr
 - Separate form page for entering and editing details
 - Drag-and-drop board; clicking a value copies it
 - Documents (resume and others) stored per profile, up to 10 files of 5 MB each
+- Company tracker: save where you applied, update the status, and keep rejected ones in a collapsed section
 
 Stack: React (Vite), Node.js, Express, MongoDB.
 
@@ -36,7 +37,7 @@ Browsers block one website from dropping a file into another. The Chrome extensi
 
 1. Open `chrome://extensions` and turn on Developer mode.
 2. Click Load unpacked and choose the `extension` folder.
-3. Click the extension icon and set your ApplyKit address (default `http://localhost:4000`).
+3. Click the extension icon and set your ApplyKit address (default `https://applyhelper.onrender.com`; use `http://localhost:4000` when running locally).
 4. Refresh ApplyKit and the job application page, then drag a document onto the upload box.
 
 ## Resetting a forgotten PIN

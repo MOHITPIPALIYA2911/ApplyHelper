@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mongoStore, fileStore } from './store.js';
-import { normalizeProfile, MAX_FILE_BYTES, MAX_FILES, ALLOWED_EXT } from '../shared/schema.js';
+import { normalizeProfile, normalizeCompany, MAX_COMPANIES, MAX_FILE_BYTES, MAX_FILES, ALLOWED_EXT } from '../shared/schema.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const envFile = path.join(root, '.env');
@@ -199,6 +199,36 @@ app.get('/api/files/:id', requireAuth, async (req, res) => {
 
 app.delete('/api/files/:id', requireAuth, async (req, res) => {
   if (!(await store.deleteFile(req.user.id, req.params.id))) return res.status(404).json({ error: 'Document not found.' });
+  res.json({ ok: true });
+});
+
+// ---------- companies ----------
+app.get('/api/companies', requireAuth, async (req, res) => {
+  res.json({ companies: await store.listCompanies(req.user.id) });
+});
+
+app.post('/api/companies', requireAuth, async (req, res) => {
+  const data = normalizeCompany(req.body);
+  if (!data.company) return res.status(400).json({ error: 'Enter the company name.' });
+  if ((await store.countCompanies(req.user.id)) >= MAX_COMPANIES) {
+    return res.status(400).json({ error: `You can save up to ${MAX_COMPANIES} companies.` });
+  }
+  res.status(201).json({ company: await store.addCompany(req.user.id, data) });
+});
+
+// Fields left out of the request keep their saved value.
+app.put('/api/companies/:id', requireAuth, async (req, res) => {
+  const existing = await store.getCompany(req.user.id, req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Company not found.' });
+  const data = normalizeCompany({ ...existing, ...req.body });
+  if (!data.company) return res.status(400).json({ error: 'Enter the company name.' });
+  const company = await store.updateCompany(req.user.id, req.params.id, data);
+  if (!company) return res.status(404).json({ error: 'Company not found.' });
+  res.json({ company });
+});
+
+app.delete('/api/companies/:id', requireAuth, async (req, res) => {
+  if (!(await store.deleteCompany(req.user.id, req.params.id))) return res.status(404).json({ error: 'Company not found.' });
   res.json({ ok: true });
 });
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { mdiDownload } from '@mdi/js';
 import { api, fileUrl, formatSize } from './api.js';
 import { buildSections, copyText, DATE_FORMATS, formatDate } from './board.js';
@@ -103,6 +103,8 @@ export default function BoardPage({ user, onLogout }) {
   const [tab, setTab] = useState('all');
   const [toast, setToast] = useState('');
   const timer = useRef();
+  const location = useLocation();
+  const navigate = useNavigate();
 
   useEffect(() => {
     Promise.all([api('/profile'), api('/files')])
@@ -116,15 +118,27 @@ export default function BoardPage({ user, onLogout }) {
 
   const sections = useMemo(() => (profile ? buildSections(profile) : []), [profile]);
 
+  const showToast = (text, ms = 1400) => {
+    setToast(text);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setToast(''), ms);
+  };
+
+  // Message passed along by the page that sent the user here.
+  const message = location.state?.toast;
+  useEffect(() => {
+    if (!message) return;
+    showToast(message, 2500);
+    navigate('/', { replace: true, state: null });
+  }, [message, navigate]);
+
   const onCopy = async (value, label) => {
     try {
       await copyText(value);
-      setToast(`Copied ${label}`);
+      showToast(`Copied ${label}`);
     } catch {
-      setToast('Could not copy');
+      showToast('Could not copy');
     }
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setToast(''), 1400);
   };
 
   if (!profile) return <div className="center muted">{error || 'Loading…'}</div>;
@@ -190,6 +204,8 @@ export default function BoardPage({ user, onLogout }) {
 
       {toast && <div className="toast" role="status">{toast}</div>}
       <footer className="board-foot">
+        <Link className="btn small primary" to="/companies/new">+ Add company</Link>
+        <Link className="btn small" to="/companies">Companies</Link>
         <Link className="btn small" to="/setup">✎ Edit details</Link>
       </footer>
     </div>

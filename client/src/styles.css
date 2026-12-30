@@ -58,6 +58,12 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 
 .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .field > span { font-size: 12px; font-weight: 600; color: #444b59; }
+.field > .email-input { position: relative; display: block; font-size: inherit; font-weight: inherit; color: inherit; }
+.email-ghost {
+  position: absolute; inset: 0; padding: 8px 10px; border: 1px solid transparent; overflow: hidden;
+  white-space: pre; pointer-events: none; color: #a3a9b5;
+}
+.email-ghost > span { visibility: hidden; }
 .check { display: flex; gap: 8px; align-items: center; }
 .check input { width: auto; }
 
@@ -179,7 +185,39 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .board .btn.small { font-size: 11px; padding: 3px 8px; border-radius: 6px; }
 .pad { padding: 6px 8px; gap: 4px; }
 .board .chip { font-size: 11px; padding: 2px 8px; }
-.board-foot { padding: 4px 8px; }
+.board-foot { padding: 4px 8px; gap: 6px; }
+
+/* companies */
+.companies { max-width: 1200px; margin: 0 auto; padding: 16px 14px 30px; display: flex; flex-direction: column; gap: 12px; }
+.companies-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.companies .toast { bottom: 20px; }
+.ctable-wrap { overflow-x: auto; }
+.ctable { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ctable th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 10px; white-space: nowrap; }
+.ctable td { padding: 10px; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.ctable a { color: var(--accent); }
+.ctable .nowrap { white-space: nowrap; }
+.ctable .notes { white-space: pre-wrap; max-width: 260px; margin-top: 3px; }
+.ctable .actions { display: flex; gap: 6px; }
+.status { font-weight: 600; font-size: 12px; padding: 4px 6px; }
+.status.applied { background: #eef2fe; color: #2446b8; }
+.status.interview { background: #fff4db; color: #8a5a00; }
+.status.offer { background: #e3f7e8; color: #1b7a35; }
+.status.rejected { background: #fdeaea; color: var(--danger); }
+.status option { background: #fff; color: var(--text); }
+.rejected-box > summary { padding: 12px; cursor: pointer; font-weight: 600; }
+
+@media (max-width: 760px) {
+  .ctable thead { display: none; }
+  .ctable, .ctable tbody, .ctable tr { display: block; }
+  .ctable tr { padding: 10px 12px; border-top: 1px solid var(--line); }
+  .ctable tr:first-child { border-top: 0; }
+  .rejected-box .ctable tr:first-child { border-top: 1px solid var(--line); }
+  .ctable td { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 8px; border: 0; padding: 3px 0; }
+  .ctable td::before { content: attr(data-label); color: var(--muted); font-size: 12px; }
+  .ctable td.blank { display: none; }
+  .status { justify-self: start; }
+}
 
 @media (max-width: 360px) {
   .pin-box { width: 34px; }
