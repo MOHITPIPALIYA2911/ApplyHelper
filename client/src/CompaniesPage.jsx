@@ -37,7 +37,7 @@ function CompanyTable({ companies, busyId, openLogs, onLog, onStatus, onDelete }
                 <Cell label="Company" show>
                   <div>
                     <strong>{c.company}</strong>
-                    {c.link && <div><a href={c.link} target="_blank" rel="noopener noreferrer">Open job ↗</a></div>}
+                    {c.link && <div><a href={c.link} target="_blank" rel="noopener noreferrer" data-applykit-window="">Open job ↗</a></div>}
                     {c.notes && <div className="muted small notes">{c.notes}</div>}
                   </div>
                 </Cell>

@@ -51,6 +51,7 @@ app.use(cookieParser());
 
 // ---------- auth ----------
 const COOKIE = 'applykit_session';
+const SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_USERS = 4;
 const PIN_RE = /^\d{6}$/;
 const MAX_FAILS = 5;
@@ -58,8 +59,8 @@ const LOCK_MS = 5 * 60 * 1000;
 const str = (v) => (typeof v === 'string' ? v : '');
 
 function setSession(res, user) {
-  const token = jwt.sign({ sub: user.id }, JWT_SECRET, { expiresIn: '12h' });
-  res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: isProd, path: '/' });
+  const token = jwt.sign({ sub: user.id }, JWT_SECRET, { expiresIn: SESSION_MS / 1000 });
+  res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: isProd, path: '/', maxAge: SESSION_MS });
 }
 
 const publicUser = (u) => ({ id: u.id, name: u.name, setupDone: u.setupDone });
