@@ -69,6 +69,9 @@ export function buildSections(p) {
       const full = join([o.line1, o.line2, o.city, o.state, o.pincode, o.country]);
       if (fields.length > 1) fields.unshift({ label: 'Full address', value: full });
     }
+    if (g.key === 'links') {
+      for (const l of p.customLinks) fields.push({ label: l.title || 'Link', value: l.url });
+    }
     push(g.key, g.title, [{ fields }]);
   }
 

@@ -64,6 +64,12 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
   white-space: pre; pointer-events: none; color: #a3a9b5;
 }
 .email-ghost > span { visibility: hidden; }
+.field .link { font-size: 12px; padding: 0; }
+.link.danger { color: var(--danger); }
+.add-link { align-self: end; }
+.dialog { width: min(420px, calc(100vw - 28px)); padding: 18px; color: inherit; }
+.dialog::backdrop { background: rgb(27 31 42 / .45); }
+.dialog-actions { justify-content: flex-end; }
 .check { display: flex; gap: 8px; align-items: center; }
 .check input { width: auto; }
 
