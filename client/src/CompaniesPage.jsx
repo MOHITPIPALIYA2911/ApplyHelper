@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from './api.js';
 import { formatDate } from './board.js';
@@ -10,7 +10,21 @@ function Cell({ label, show, className = '', children }) {
   return <td data-label={label} className={`${className} ${show ? '' : 'blank'}`}>{show ? children : null}</td>;
 }
 
-function CompanyTable({ companies, busyId, onStatus, onDelete }) {
+const formatTime = (iso) =>
+  new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
+
+function CompanyLog({ log }) {
+  if (log.length === 0) return <p className="muted small">No log yet. Changes made from now on will show here.</p>;
+  return (
+    <ul className="clog">
+      {[...log].reverse().map((e, i) => (
+        <li key={i}><time className="muted small nowrap" dateTime={e.at}>{formatTime(e.at)}</time><span>{e.text}</span></li>
+      ))}
+    </ul>
+  );
+}
+
+function CompanyTable({ companies, busyId, openLogs, onLog, onStatus, onDelete }) {
   return (
     <div className="ctable-wrap">
       <table className="ctable">
@@ -21,38 +35,45 @@ function CompanyTable({ companies, busyId, onStatus, onDelete }) {
         </thead>
         <tbody>
           {companies.map((c) => (
-            <tr key={c.id}>
-              <Cell label="Company" show>
-                <div>
-                  <strong>{c.company}</strong>
-                  {c.link && <div><a href={c.link} target="_blank" rel="noopener noreferrer">Open job ↗</a></div>}
-                  {c.notes && <div className="muted small notes">{c.notes}</div>}
-                </div>
-              </Cell>
-              <Cell label="Role" show={c.role}>{c.role}</Cell>
-              <Cell label="Salary" show={c.salary}>{c.salary}</Cell>
-              <Cell label="Location" show={c.location}>{c.location}</Cell>
-              <Cell label="Applied" show={c.appliedDate} className="nowrap">{c.appliedDate && formatDate(c.appliedDate, 'DD/MM/YYYY')}</Cell>
-              <Cell label="HR" show={c.hrName || c.hrPhone}>
-                <div>
-                  {c.hrName && <div>{c.hrName}</div>}
-                  {c.hrPhone && <a className="nowrap" href={`tel:${c.hrPhone.replace(/[^\d+]/g, '')}`}>{c.hrPhone}</a>}
-                </div>
-              </Cell>
-              <Cell label="Status" show>
-                <select className={`status ${c.status.toLowerCase()}`} aria-label={`Status of ${c.company}`} value={c.status}
-                  disabled={busyId === c.id} onChange={(e) => onStatus(c, e.target.value)}>
-                  {COMPANY_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-                </select>
-              </Cell>
-              <Cell label="" show>
-                <div className="actions">
-                  <Link className="btn small" to={`/companies/${c.id}/edit`} aria-label={`Edit ${c.company}`}>Edit</Link>
-                  <button type="button" className="btn small danger" disabled={busyId === c.id} aria-label={`Delete ${c.company}`}
-                    onClick={() => onDelete(c)}>Delete</button>
-                </div>
-              </Cell>
-            </tr>
+            <Fragment key={c.id}>
+              <tr>
+                <Cell label="Company" show>
+                  <div>
+                    <strong>{c.company}</strong>
+                    {c.link && <div><a href={c.link} target="_blank" rel="noopener noreferrer">Open job ↗</a></div>}
+                    {c.notes && <div className="muted small notes">{c.notes}</div>}
+                  </div>
+                </Cell>
+                <Cell label="Role" show={c.role}>{c.role}</Cell>
+                <Cell label="Salary" show={c.salary}>{c.salary}</Cell>
+                <Cell label="Location" show={c.location}>{c.location}</Cell>
+                <Cell label="Applied" show={c.appliedDate} className="nowrap">{c.appliedDate && formatDate(c.appliedDate, 'DD/MM/YYYY')}</Cell>
+                <Cell label="HR" show={c.hrName || c.hrPhone}>
+                  <div>
+                    {c.hrName && <div>{c.hrName}</div>}
+                    {c.hrPhone && <a className="nowrap" href={`tel:${c.hrPhone.replace(/[^\d+]/g, '')}`}>{c.hrPhone}</a>}
+                  </div>
+                </Cell>
+                <Cell label="Status" show>
+                  <select className={`status ${c.status.toLowerCase()}`} aria-label={`Status of ${c.company}`} value={c.status}
+                    disabled={busyId === c.id} onChange={(e) => onStatus(c, e.target.value)}>
+                    {COMPANY_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </Cell>
+                <Cell label="" show>
+                  <div className="actions">
+                    <button type="button" className="btn small" aria-expanded={openLogs.has(c.id)} aria-label={`Log of ${c.company}`}
+                      onClick={() => onLog(c.id)}>Log</button>
+                    <Link className="btn small" to={`/companies/${c.id}/edit`} aria-label={`Edit ${c.company}`}>Edit</Link>
+                    <button type="button" className="btn small danger" disabled={busyId === c.id} aria-label={`Delete ${c.company}`}
+                      onClick={() => onDelete(c)}>Delete</button>
+                  </div>
+                </Cell>
+              </tr>
+              {openLogs.has(c.id) && (
+                <tr className="log-row"><td colSpan={8}><CompanyLog log={c.log} /></td></tr>
+              )}
+            </Fragment>
           ))}
         </tbody>
       </table>
@@ -64,6 +85,7 @@ export default function CompaniesPage() {
   const [companies, setCompanies] = useState(null);
   const [query, setQuery] = useState('');
   const [busyId, setBusyId] = useState('');
+  const [openLogs, setOpenLogs] = useState(() => new Set());
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const timer = useRef();
@@ -111,7 +133,13 @@ export default function CompaniesPage() {
     });
   };
 
-  const table = { busyId, onStatus, onDelete };
+  const onLog = (id) => setOpenLogs((open) => {
+    const next = new Set(open);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
+
+  const table = { busyId, openLogs, onLog, onStatus, onDelete };
 
   return (
     <div className="companies">

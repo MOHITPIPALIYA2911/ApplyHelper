@@ -3,12 +3,16 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { User, DocFile, Company } from './models.js';
-import { COMPANY_FIELDS } from '../shared/schema.js';
+import { COMPANY_FIELDS, MAX_LOG } from '../shared/schema.js';
 
 const fileMeta = (f) => ({ id: String(f._id ?? f.id), label: f.label, filename: f.filename, mime: f.mime, size: f.size });
 
 const companyOut = (c) =>
-  c && { id: String(c._id ?? c.id), ...Object.fromEntries(COMPANY_FIELDS.map((f) => [f.key, c[f.key] || ''])) };
+  c && {
+    id: String(c._id ?? c.id),
+    ...Object.fromEntries(COMPANY_FIELDS.map((f) => [f.key, c[f.key] || ''])),
+    log: (c.log || []).map(({ at, text }) => ({ at: new Date(at).toISOString(), text })),
+  };
 
 const userOut = (u) =>
   u && {
@@ -72,9 +76,10 @@ export async function mongoStore(uri) {
     async addCompany(owner, data) {
       return companyOut((await Company.create({ owner, ...data })).toObject());
     },
-    async updateCompany(owner, id, data) {
+    async updateCompany(owner, id, data, entries) {
       if (!ok(id)) return null;
-      return companyOut(await Company.findOneAndUpdate({ _id: id, owner }, { $set: data }, { returnDocument: 'after' }).lean());
+      const patch = { $set: data, $push: { log: { $each: entries, $slice: -MAX_LOG } } };
+      return companyOut(await Company.findOneAndUpdate({ _id: id, owner }, patch, { returnDocument: 'after' }).lean());
     },
     async deleteCompany(owner, id) {
       if (!ok(id)) return false;
@@ -173,10 +178,10 @@ export async function fileStore(dir) {
       await persist();
       return companyOut(c);
     },
-    async updateCompany(owner, id, data) {
+    async updateCompany(owner, id, data, entries) {
       const c = findCompany(owner, id);
       if (!c) return null;
-      Object.assign(c, data);
+      Object.assign(c, data, { log: [...(c.log || []), ...entries].slice(-MAX_LOG) });
       await persist();
       return companyOut(c);
     },

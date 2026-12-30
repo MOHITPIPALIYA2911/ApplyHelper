@@ -29,6 +29,7 @@ const companySchema = new mongoose.Schema(
   {
     owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     ...Object.fromEntries(COMPANY_FIELDS.map((f) => [f.key, { type: String, default: '' }])),
+    log: [{ _id: false, at: { type: Date, required: true }, text: { type: String, required: true } }],
   },
   { timestamps: true },
 );

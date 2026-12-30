@@ -6,7 +6,7 @@ A side panel for job applications. Save your details and documents once, then dr
 - Separate form page for entering and editing details
 - Drag-and-drop board; clicking a value copies it
 - Documents (resume and others) stored per profile, up to 10 files of 5 MB each
-- Company tracker: save where you applied, update the status, and keep rejected ones in a collapsed section
+- Company tracker: save where you applied, update the status, and keep rejected ones in a collapsed section; each company has its own log of changes
 
 Stack: React (Vite), Node.js, Express, MongoDB.
 
