@@ -34,6 +34,20 @@
     if (isApplyKit()) chrome.runtime.sendMessage({ type: 'drag-end' }).catch(() => {});
   }, true);
 
+  // ApplyKit marks links that should open in their own window. Without the extension they open in a tab.
+  window.addEventListener('click', (e) => {
+    if (!isApplyKit() || e.button !== 0 || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
+    const link = e.target instanceof Element ? e.target.closest('a[data-applykit-window]') : null;
+    if (!link || !chrome.runtime?.id) return;
+    e.preventDefault();
+    const { availLeft, availTop, availWidth, availHeight } = window.screen;
+    chrome.runtime.sendMessage({
+      type: 'open-window',
+      url: link.href,
+      screen: { left: availLeft, top: availTop, width: availWidth, height: availHeight },
+    }).catch(() => {});
+  }, true);
+
   const active = (e) => dragging && !synthetic && !isApplyKit() && e.isTrusted;
 
   const accept = (e) => {
