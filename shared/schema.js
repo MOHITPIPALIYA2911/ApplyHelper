@@ -131,6 +131,7 @@ export const COMPANY_FIELDS = [
 ];
 
 export const MAX_COMPANIES = 1000;
+export const MAX_LOG = 200;
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_FILES = 10;
 export const ALLOWED_EXT = ['pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg', 'txt'];
@@ -174,6 +175,18 @@ export function normalizeCompany(input) {
   // Stored links always start with http(s), so they are safe to open from the table.
   if (out.link && !/^https?:\/\//i.test(out.link)) out.link = `https://${out.link}`;
   return out;
+}
+
+// One line per changed field, for the company's log.
+export function describeCompanyChanges(before, after) {
+  const show = (f, v) => {
+    if (!v) return 'empty';
+    const text = f.type === 'date' ? v.split('-').reverse().join('/') : v;
+    return text.length > 80 ? `${text.slice(0, 80)}…` : text;
+  };
+  return COMPANY_FIELDS.filter((f) => before[f.key] !== after[f.key]).map((f) =>
+    f.type === 'textarea' ? `${f.label} updated` : `${f.label}: ${show(f, before[f.key])} → ${show(f, after[f.key])}`,
+  );
 }
 
 export function normalizeProfile(input = {}) {

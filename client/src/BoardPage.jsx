@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { mdiDownload } from '@mdi/js';
+import { mdiDomain, mdiDownload } from '@mdi/js';
 import { api, fileUrl, formatSize } from './api.js';
 import { buildSections, copyText, DATE_FORMATS, formatDate } from './board.js';
 
@@ -204,9 +204,13 @@ export default function BoardPage({ user, onLogout }) {
 
       {toast && <div className="toast" role="status">{toast}</div>}
       <footer className="board-foot">
-        <Link className="btn small primary" to="/companies/new">+ Add company</Link>
-        <Link className="btn small" to="/companies">Companies</Link>
         <Link className="btn small" to="/setup">✎ Edit details</Link>
+        <div className="row">
+          <Link className="btn small primary" to="/companies/new">+ Add company</Link>
+          <Link className="btn small" to="/companies" aria-label="Companies" title="Companies">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d={mdiDomain} fill="currentColor" /></svg>
+          </Link>
+        </div>
       </footer>
     </div>
   );

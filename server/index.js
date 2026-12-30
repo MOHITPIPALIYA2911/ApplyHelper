@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mongoStore, fileStore } from './store.js';
-import { normalizeProfile, normalizeCompany, MAX_COMPANIES, MAX_FILE_BYTES, MAX_FILES, ALLOWED_EXT } from '../shared/schema.js';
+import { normalizeProfile, normalizeCompany, describeCompanyChanges, MAX_COMPANIES, MAX_FILE_BYTES, MAX_FILES, ALLOWED_EXT } from '../shared/schema.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const envFile = path.join(root, '.env');
@@ -203,6 +203,8 @@ app.delete('/api/files/:id', requireAuth, async (req, res) => {
 });
 
 // ---------- companies ----------
+const logEntries = (texts) => texts.map((text) => ({ at: new Date(), text }));
+
 app.get('/api/companies', requireAuth, async (req, res) => {
   res.json({ companies: await store.listCompanies(req.user.id) });
 });
@@ -213,7 +215,7 @@ app.post('/api/companies', requireAuth, async (req, res) => {
   if ((await store.countCompanies(req.user.id)) >= MAX_COMPANIES) {
     return res.status(400).json({ error: `You can save up to ${MAX_COMPANIES} companies.` });
   }
-  res.status(201).json({ company: await store.addCompany(req.user.id, data) });
+  res.status(201).json({ company: await store.addCompany(req.user.id, { ...data, log: logEntries([`Added with status ${data.status}`]) }) });
 });
 
 // Fields left out of the request keep their saved value.
@@ -222,7 +224,7 @@ app.put('/api/companies/:id', requireAuth, async (req, res) => {
   if (!existing) return res.status(404).json({ error: 'Company not found.' });
   const data = normalizeCompany({ ...existing, ...req.body });
   if (!data.company) return res.status(400).json({ error: 'Enter the company name.' });
-  const company = await store.updateCompany(req.user.id, req.params.id, data);
+  const company = await store.updateCompany(req.user.id, req.params.id, data, logEntries(describeCompanyChanges(existing, data)));
   if (!company) return res.status(404).json({ error: 'Company not found.' });
   res.json({ company });
 });
