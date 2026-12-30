@@ -36,7 +36,7 @@ Browsers block one website from dropping a file into another. The Chrome extensi
 
 1. Open `chrome://extensions` and turn on Developer mode.
 2. Click Load unpacked and choose the `extension` folder.
-3. Click the extension icon and set your ApplyKit address (default `http://localhost:4000`).
+3. Click the extension icon and set your ApplyKit address (default `https://applyhelper.onrender.com`; use `http://localhost:4000` when running locally).
 4. Refresh ApplyKit and the job application page, then drag a document onto the upload box.
 
 ## Resetting a forgotten PIN

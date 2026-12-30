@@ -1,4 +1,4 @@
-const DEFAULT_ORIGIN = 'http://localhost:4000';
+const DEFAULT_ORIGIN = 'https://applyhelper.onrender.com';
 let pending = null;
 
 async function getOrigin() {

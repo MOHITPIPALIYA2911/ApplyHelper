@@ -2,7 +2,7 @@ const input = document.getElementById('url');
 const status = document.getElementById('status');
 
 chrome.storage.local.get('origin').then(({ origin }) => {
-  input.value = origin || 'http://localhost:4000';
+  input.value = origin || 'https://applyhelper.onrender.com';
 });
 
 document.getElementById('form').addEventListener('submit', async (e) => {
