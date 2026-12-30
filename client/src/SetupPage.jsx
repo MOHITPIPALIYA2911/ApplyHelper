@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, fileUrl, formatSize } from './api.js';
-import { GROUPS, LISTS, TEXTS, MAX_FILE_BYTES, MAX_FILES, ALLOWED_EXT, emailSuffix } from '../../shared/schema.js';
+import { GROUPS, LISTS, TEXTS, CUSTOM_LINK_FIELDS, MAX_ITEMS, MAX_FILE_BYTES, MAX_FILES, ALLOWED_EXT, emailSuffix } from '../../shared/schema.js';
 
 function toDisplay(iso) {
   if (!iso) return '';
@@ -107,6 +108,62 @@ export function Field({ field, value, onChange }) {
         <input type={type} inputMode={field.type === 'url' ? 'url' : undefined} {...common} />
       )}
     </label>
+  );
+}
+
+function AddLinkDialog({ onAdd, onClose }) {
+  const [link, setLink] = useState({ title: '', url: '' });
+  const ref = useRef(null);
+
+  useEffect(() => {
+    ref.current.showModal();
+  }, []);
+
+  const submit = (e) => {
+    e.preventDefault();
+    // React events pass through the portal, and this must not submit the page's own form.
+    e.stopPropagation();
+    onAdd({ title: link.title.trim(), url: link.url.trim() });
+    onClose();
+  };
+
+  return createPortal(
+    <dialog ref={ref} className="card dialog" aria-label="Add link" onClose={onClose}>
+      <form className="stack" onSubmit={submit}>
+        <h2>Add link</h2>
+        {CUSTOM_LINK_FIELDS.map((f) => (
+          <Field key={f.key} field={{ ...f, required: true }} value={link[f.key]} onChange={(v) => setLink((l) => ({ ...l, [f.key]: v }))} />
+        ))}
+        <div className="row dialog-actions">
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn primary">Add</button>
+        </div>
+      </form>
+    </dialog>,
+    document.body,
+  );
+}
+
+function CustomLinks({ links, onChange }) {
+  const [adding, setAdding] = useState(false);
+  return (
+    <>
+      {links.map((l, i) => (
+        <div className="field" key={i}>
+          <span className="row between">
+            <span className="ellipsis">{l.title || 'Link'}</span>
+            <button type="button" className="link danger" aria-label={`Remove ${l.title || 'link'}`}
+              onClick={() => onChange(links.filter((_, j) => j !== i))}>Remove</button>
+          </span>
+          <input type="text" inputMode="url" maxLength={300} aria-label={l.title || 'Link'} value={l.url}
+            onChange={(e) => onChange(links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)))} />
+        </div>
+      ))}
+      {links.length < MAX_ITEMS && (
+        <button type="button" className="btn dashed add-link" onClick={() => setAdding(true)}>+ Add link</button>
+      )}
+      {adding && <AddLinkDialog onAdd={(link) => onChange([...links, link])} onClose={() => setAdding(false)} />}
+    </>
   );
 }
 
@@ -339,6 +396,9 @@ export default function SetupPage({ user, onUser, onLogout }) {
             {g.fields.map((f) => (
               <Field key={f.key} field={f} value={profile[g.key][f.key]} onChange={(v) => setGroup(g.key, f.key, v)} />
             ))}
+            {g.key === 'links' && (
+              <CustomLinks links={profile.customLinks} onChange={(customLinks) => update((p) => ({ ...p, customLinks }))} />
+            )}
           </div>
         </section>
       ))}

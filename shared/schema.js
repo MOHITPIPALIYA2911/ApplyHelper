@@ -49,6 +49,7 @@ export const GROUPS = [
       { key: 'github', label: 'GitHub', type: 'url' },
       { key: 'portfolio', label: 'Portfolio', type: 'url' },
       { key: 'leetcode', label: 'LeetCode', type: 'url' },
+      { key: 'resume', label: 'Resume link', type: 'url' },
     ],
   },
 ];
@@ -110,6 +111,12 @@ export const LISTS = [
   },
 ];
 
+// Extra links the user adds to the Links section.
+export const CUSTOM_LINK_FIELDS = [
+  { key: 'title', label: 'Title' },
+  { key: 'url', label: 'Link', type: 'url' },
+];
+
 export const TEXTS = [
   { key: 'summary', label: 'Summary / About me' },
   { key: 'coverLetter', label: 'Cover letter' },
@@ -146,7 +153,7 @@ export const ALLOWED_EXT = ['pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg', 'txt'];
 
 const SHORT = 300;
 const LONG = 8000;
-const MAX_ITEMS = 30;
+export const MAX_ITEMS = 30;
 
 const EMAIL_DOMAIN = '@gmail.com';
 
@@ -220,6 +227,10 @@ export function normalizeProfile(input = {}) {
       .map((item) => cleanObject(item, l.fields))
       .filter((item) => Object.values(item).some((v) => typeof v === 'string' && v));
   }
+  out.customLinks = (Array.isArray(src.customLinks) ? src.customLinks : [])
+    .slice(0, MAX_ITEMS)
+    .map((link) => cleanObject(link, CUSTOM_LINK_FIELDS))
+    .filter((link) => link.url);
   for (const t of TEXTS) out[t.key] = clean(src[t.key], { type: 'textarea' });
   const skills = Array.isArray(src.skills) ? src.skills : [];
   out.skills = [...new Set(skills.filter((s) => typeof s === 'string').map((s) => s.trim().slice(0, 60)).filter(Boolean))].slice(0, 100);
