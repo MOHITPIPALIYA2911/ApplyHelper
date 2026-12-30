@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
-import { User, DocFile, Company } from './models.js';
+import { User, DocFile, Company, Announcement } from './models.js';
 import { COMPANY_FIELDS, MAX_LOG } from '../shared/schema.js';
 
 const fileMeta = (f) => ({ id: String(f._id ?? f.id), label: f.label, filename: f.filename, mime: f.mime, size: f.size });
@@ -14,6 +14,17 @@ const companyOut = (c) =>
     log: (c.log || []).map(({ at, text }) => ({ at: new Date(at).toISOString(), text })),
   };
 
+const announcementOut = (a) =>
+  a && {
+    id: String(a._id ?? a.id),
+    author: String(a.author),
+    authorName: a.authorName,
+    kind: a.kind,
+    text: a.text || '',
+    items: (a.items || []).map(({ company, link, other }) => ({ company, link, other })),
+    createdAt: new Date(a.createdAt),
+  };
+
 const userOut = (u) =>
   u && {
     id: String(u._id ?? u.id),
@@ -23,6 +34,7 @@ const userOut = (u) =>
     lockedUntil: u.lockedUntil ? new Date(u.lockedUntil) : null,
     profile: u.profile || {},
     setupDone: Boolean(u.setupDone),
+    announcementsSeenAt: u.announcementsSeenAt ? new Date(u.announcementsSeenAt) : null,
   };
 
 export async function mongoStore(uri) {
@@ -85,6 +97,29 @@ export async function mongoStore(uri) {
       if (!ok(id)) return false;
       return (await Company.deleteOne({ _id: id, owner })).deletedCount > 0;
     },
+    async listCompanySources(owner) {
+      return (await Company.find({ owner, source: { $gt: '' } }).select('source').lean()).map((c) => c.source);
+    },
+    // Announcements are shared by all profiles. Newest first.
+    async listAnnouncements() {
+      return (await Announcement.find().sort({ createdAt: -1 }).lean()).map(announcementOut);
+    },
+    async countAnnouncements() {
+      return Announcement.countDocuments();
+    },
+    async hasNewAnnouncement(userId, since) {
+      return Boolean(await Announcement.exists({ author: { $ne: userId }, createdAt: { $gt: since || new Date(0) } }));
+    },
+    async getAnnouncement(id) {
+      return ok(id) ? announcementOut(await Announcement.findById(id).lean()) : null;
+    },
+    async addAnnouncement(data) {
+      return announcementOut((await Announcement.create(data)).toObject());
+    },
+    async deleteAnnouncement(author, id) {
+      if (!ok(id)) return false;
+      return (await Announcement.deleteOne({ _id: id, author })).deletedCount > 0;
+    },
   };
 }
 
@@ -100,6 +135,7 @@ export async function fileStore(dir) {
     if (e.code !== 'ENOENT') throw e;
   }
   db.companies ??= [];
+  db.announcements ??= [];
   let queue = Promise.resolve();
   const persist = () => {
     const snapshot = JSON.stringify(db, null, 2);
@@ -189,6 +225,34 @@ export async function fileStore(dir) {
       const c = findCompany(owner, id);
       if (!c) return false;
       db.companies = db.companies.filter((x) => x !== c);
+      await persist();
+      return true;
+    },
+    async listCompanySources(owner) {
+      return db.companies.filter((c) => c.owner === owner && c.source).map((c) => c.source);
+    },
+    async listAnnouncements() {
+      return db.announcements.map(announcementOut).reverse();
+    },
+    async countAnnouncements() {
+      return db.announcements.length;
+    },
+    async hasNewAnnouncement(userId, since) {
+      return db.announcements.some((a) => a.author !== userId && new Date(a.createdAt) > (since || 0));
+    },
+    async getAnnouncement(id) {
+      return announcementOut(db.announcements.find((a) => a.id === id)) || null;
+    },
+    async addAnnouncement(data) {
+      const a = { id: newId(), ...data, createdAt: new Date().toISOString() };
+      db.announcements.push(a);
+      await persist();
+      return announcementOut(a);
+    },
+    async deleteAnnouncement(author, id) {
+      const a = db.announcements.find((x) => x.id === id && x.author === author);
+      if (!a) return false;
+      db.announcements = db.announcements.filter((x) => x !== a);
       await persist();
       return true;
     },

@@ -9,7 +9,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mongoStore, fileStore } from './store.js';
-import { normalizeProfile, normalizeCompany, describeCompanyChanges, MAX_COMPANIES, MAX_FILE_BYTES, MAX_FILES, ALLOWED_EXT } from '../shared/schema.js';
+import {
+  normalizeProfile, normalizeCompany, normalizeAnnouncement, describeCompanyChanges,
+  MAX_COMPANIES, MAX_ANNOUNCEMENTS, MAX_FILE_BYTES, MAX_FILES, ALLOWED_EXT,
+} from '../shared/schema.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const envFile = path.join(root, '.env');
@@ -232,6 +235,66 @@ app.put('/api/companies/:id', requireAuth, async (req, res) => {
 app.delete('/api/companies/:id', requireAuth, async (req, res) => {
   if (!(await store.deleteCompany(req.user.id, req.params.id))) return res.status(404).json({ error: 'Company not found.' });
   res.json({ ok: true });
+});
+
+// ---------- announcements ----------
+app.get('/api/announcements', requireAuth, async (req, res) => {
+  const me = req.user;
+  const [all, sources] = await Promise.all([store.listAnnouncements(), store.listCompanySources(me.id)]);
+  const announcements = all.map(({ author, items, ...a }) => ({
+    ...a,
+    mine: author === me.id,
+    isNew: author !== me.id && a.createdAt > (me.announcementsSeenAt || 0),
+    items: items.map((item, i) => ({ ...item, added: sources.includes(`${a.id}:${i}`) })),
+  }));
+  res.json({ announcements });
+});
+
+app.get('/api/announcements/unread', requireAuth, async (req, res) => {
+  res.json({ unread: await store.hasNewAnnouncement(req.user.id, req.user.announcementsSeenAt) });
+});
+
+// The client sends the time of the newest announcement it showed, so one posted meanwhile stays unread.
+app.post('/api/announcements/seen', requireAuth, async (req, res) => {
+  const at = new Date(str(req.body?.at));
+  if (Number.isNaN(at.getTime())) return res.status(400).json({ error: 'Invalid request.' });
+  await store.updateUser(req.user.id, { announcementsSeenAt: at });
+  res.json({ ok: true });
+});
+
+app.post('/api/announcements', requireAuth, async (req, res) => {
+  const data = normalizeAnnouncement(req.body);
+  if (data.kind === 'rough' && !data.text) return res.status(400).json({ error: 'Write the announcement first.' });
+  if (data.kind === 'structured') {
+    if (data.items.length === 0) return res.status(400).json({ error: 'Enter at least one company.' });
+    if (data.items.some((item) => !item.company)) return res.status(400).json({ error: 'Enter the company name in every filled row.' });
+  }
+  if ((await store.countAnnouncements()) >= MAX_ANNOUNCEMENTS) {
+    return res.status(400).json({ error: 'Too many announcements. Delete some old ones first.' });
+  }
+  const { id } = await store.addAnnouncement({ ...data, author: req.user.id, authorName: req.user.name });
+  res.status(201).json({ id });
+});
+
+app.delete('/api/announcements/:id', requireAuth, async (req, res) => {
+  if (!(await store.deleteAnnouncement(req.user.id, req.params.id))) return res.status(404).json({ error: 'Announcement not found.' });
+  res.json({ ok: true });
+});
+
+// Copies one company of a structured announcement into the user's own companies.
+app.post('/api/announcements/:id/items/:index/add', requireAuth, async (req, res) => {
+  const announcement = await store.getAnnouncement(req.params.id);
+  const item = /^\d+$/.test(req.params.index) && announcement?.items[Number(req.params.index)];
+  if (!item) return res.status(404).json({ error: 'Announcement not found.' });
+  const source = `${announcement.id}:${Number(req.params.index)}`;
+  if ((await store.listCompanySources(req.user.id)).includes(source)) return res.json({ ok: true });
+  if ((await store.countCompanies(req.user.id)) >= MAX_COMPANIES) {
+    return res.status(400).json({ error: `You can save up to ${MAX_COMPANIES} companies.` });
+  }
+  const data = normalizeCompany({ company: item.company, link: item.link, notes: item.other, appliedDate: req.body?.appliedDate });
+  const log = logEntries([`Added from ${announcement.authorName}'s announcement with status ${data.status}`]);
+  await store.addCompany(req.user.id, { ...data, source, log });
+  res.status(201).json({ ok: true });
 });
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));

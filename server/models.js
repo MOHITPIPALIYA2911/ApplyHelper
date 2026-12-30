@@ -9,6 +9,7 @@ const userSchema = new mongoose.Schema(
     lockedUntil: { type: Date, default: null },
     profile: { type: mongoose.Schema.Types.Mixed, default: {} },
     setupDone: { type: Boolean, default: false },
+    announcementsSeenAt: { type: Date, default: null },
   },
   { timestamps: true, minimize: false },
 );
@@ -29,7 +30,20 @@ const companySchema = new mongoose.Schema(
   {
     owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     ...Object.fromEntries(COMPANY_FIELDS.map((f) => [f.key, { type: String, default: '' }])),
+    // Announcement entry this company was added from, as "<announcement id>:<item index>".
+    source: { type: String, default: '' },
     log: [{ _id: false, at: { type: Date, required: true }, text: { type: String, required: true } }],
+  },
+  { timestamps: true },
+);
+
+const announcementSchema = new mongoose.Schema(
+  {
+    author: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    authorName: { type: String, required: true },
+    kind: { type: String, enum: ['structured', 'rough'], required: true },
+    text: { type: String, default: '' },
+    items: [{ _id: false, company: String, link: String, other: String }],
   },
   { timestamps: true },
 );
@@ -37,3 +51,4 @@ const companySchema = new mongoose.Schema(
 export const User = mongoose.model('User', userSchema);
 export const DocFile = mongoose.model('DocFile', fileSchema);
 export const Company = mongoose.model('Company', companySchema);
+export const Announcement = mongoose.model('Announcement', announcementSchema);

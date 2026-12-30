@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from './api.js';
-import { formatDate } from './board.js';
+import { formatDate, formatTime } from './board.js';
 import { COMPANY_STATUSES } from '../../shared/schema.js';
 
 const REJECTED = 'Rejected';
@@ -9,9 +9,6 @@ const REJECTED = 'Rejected';
 function Cell({ label, show, className = '', children }) {
   return <td data-label={label} className={`${className} ${show ? '' : 'blank'}`}>{show ? children : null}</td>;
 }
-
-const formatTime = (iso) =>
-  new Date(iso).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
 
 function CompanyLog({ log }) {
   if (log.length === 0) return <p className="muted small">No log yet. Changes made from now on will show here.</p>;
