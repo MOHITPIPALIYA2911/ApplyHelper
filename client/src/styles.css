@@ -154,7 +154,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .doc-card:hover { background: var(--accent-soft); }
 .doc-icon { font-size: 10px; font-weight: 800; color: #fff; background: #e03131; border-radius: 6px; padding: 8px 5px; min-width: 36px; text-align: center; }
 .empty { text-align: center; padding: 30px 10px; }
-.board-foot { position: sticky; bottom: 0; padding: 8px 10px; background: var(--bg); border-top: 1px solid var(--line); display: flex; justify-content: center; }
+.board-foot { position: sticky; bottom: 0; padding: 8px 10px; background: var(--bg); border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
 .toast { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); background: #1b1f2a; color: #fff; padding: 7px 14px; border-radius: 8px; font-size: 13px; z-index: 10; max-width: 90vw; }
 
 /* compact board */
@@ -186,6 +186,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .pad { padding: 6px 8px; gap: 4px; }
 .board .chip { font-size: 11px; padding: 2px 8px; }
 .board-foot { padding: 4px 8px; gap: 6px; }
+.board-foot .btn { min-height: 26px; }
 
 /* companies */
 .companies { max-width: 1200px; margin: 0 auto; padding: 16px 14px 30px; display: flex; flex-direction: column; gap: 12px; }
