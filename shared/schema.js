@@ -123,12 +123,26 @@ const SHORT = 300;
 const LONG = 8000;
 const MAX_ITEMS = 30;
 
+const EMAIL_DOMAIN = '@gmail.com';
+
+// The part of "@gmail.com" still missing from an email: "name" -> "@gmail.com", "name@gm" -> "ail.com".
+// Empty when the domain is already complete or is a different one.
+export function emailSuffix(value) {
+  const v = value.trim();
+  const at = v.indexOf('@');
+  if (!v || at === 0) return '';
+  if (at === -1) return EMAIL_DOMAIN;
+  const typed = v.slice(at).toLowerCase();
+  return EMAIL_DOMAIN.startsWith(typed) ? EMAIL_DOMAIN.slice(typed.length) : '';
+}
+
 function clean(value, field) {
   if (field.type === 'checkbox') return value === true;
   if (typeof value !== 'string') return '';
   const max = field.type === 'textarea' ? LONG : SHORT;
   const v = value.slice(0, max).trim();
   if (field.type === 'date') return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
+  if (field.type === 'email') return v + emailSuffix(v);
   return v;
 }
 

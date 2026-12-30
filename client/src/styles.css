@@ -58,6 +58,12 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 
 .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .field > span { font-size: 12px; font-weight: 600; color: #444b59; }
+.field > .email-input { position: relative; display: block; font-size: inherit; font-weight: inherit; color: inherit; }
+.email-ghost {
+  position: absolute; inset: 0; padding: 8px 10px; border: 1px solid transparent; overflow: hidden;
+  white-space: pre; pointer-events: none; color: #a3a9b5;
+}
+.email-ghost > span { visibility: hidden; }
 .check { display: flex; gap: 8px; align-items: center; }
 .check input { width: auto; }
 

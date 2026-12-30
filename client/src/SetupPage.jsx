@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, fileUrl, formatSize } from './api.js';
-import { GROUPS, LISTS, TEXTS, MAX_FILE_BYTES, MAX_FILES, ALLOWED_EXT } from '../../shared/schema.js';
+import { GROUPS, LISTS, TEXTS, MAX_FILE_BYTES, MAX_FILES, ALLOWED_EXT, emailSuffix } from '../../shared/schema.js';
 
 function toDisplay(iso) {
   if (!iso) return '';
@@ -37,7 +37,30 @@ function DayMonthYearInput({ value, onChange }) {
   return <input ref={ref} type="text" inputMode="numeric" placeholder="DD/MM/YYYY" maxLength={10} value={text} onChange={change} />;
 }
 
+const EMAIL_HINT = 'yourname';
+
+// Shows the domain in light text after what is typed; it is added when the profile is saved.
+function EmailInput({ value, onChange }) {
+  return (
+    <span className="email-input">
+      <input type="text" inputMode="email" autoCapitalize="none" spellCheck={false} maxLength={300}
+        placeholder={EMAIL_HINT} value={value} onChange={(e) => onChange(e.target.value)} />
+      <span className="email-ghost" aria-hidden="true">
+        <span>{value || EMAIL_HINT}</span>{value ? emailSuffix(value) : '@gmail.com'}
+      </span>
+    </span>
+  );
+}
+
 function Field({ field, value, onChange }) {
+  if (field.type === 'email') {
+    return (
+      <label className={`field ${field.wide ? 'wide' : ''}`}>
+        <span>{field.label}</span>
+        <EmailInput value={value || ''} onChange={onChange} />
+      </label>
+    );
+  }
   if (field.format === 'DD/MM/YYYY') {
     return (
       <label className={`field ${field.wide ? 'wide' : ''}`}>
@@ -72,7 +95,7 @@ function Field({ field, value, onChange }) {
     onChange: (e) => onChange(e.target.value),
     maxLength: field.type === 'textarea' ? 8000 : 300,
   };
-  // Use text inputs for url/email so partial values never block saving.
+  // Use text inputs for urls so partial values never block saving.
   const type = field.type === 'date' || field.type === 'tel' ? field.type : 'text';
   return (
     <label className={`field ${field.wide ? 'wide' : ''}`}>
@@ -80,7 +103,7 @@ function Field({ field, value, onChange }) {
       {field.type === 'textarea' ? (
         <textarea rows={4} {...common} />
       ) : (
-        <input type={type} inputMode={field.type === 'email' ? 'email' : field.type === 'url' ? 'url' : undefined} {...common} />
+        <input type={type} inputMode={field.type === 'url' ? 'url' : undefined} {...common} />
       )}
     </label>
   );
