@@ -52,7 +52,7 @@ function EmailInput({ value, onChange }) {
   );
 }
 
-function Field({ field, value, onChange }) {
+export function Field({ field, value, onChange }) {
   if (field.type === 'email') {
     return (
       <label className={`field ${field.wide ? 'wide' : ''}`}>
@@ -75,7 +75,7 @@ function Field({ field, value, onChange }) {
       <label className={`field ${field.wide ? 'wide' : ''}`}>
         <span>{field.label}</span>
         <select value={value || ''} onChange={(e) => onChange(e.target.value)}>
-          <option value="">Select</option>
+          {!field.noEmpty && <option value="">Select</option>}
           {options.map((o) => <option key={o} value={o}>{o}</option>)}
         </select>
       </label>
@@ -92,6 +92,7 @@ function Field({ field, value, onChange }) {
   const common = {
     value: value || '',
     placeholder: field.placeholder,
+    required: field.required,
     onChange: (e) => onChange(e.target.value),
     maxLength: field.type === 'textarea' ? 8000 : 300,
   };

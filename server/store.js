@@ -2,9 +2,13 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
-import { User, DocFile } from './models.js';
+import { User, DocFile, Company } from './models.js';
+import { COMPANY_FIELDS } from '../shared/schema.js';
 
 const fileMeta = (f) => ({ id: String(f._id ?? f.id), label: f.label, filename: f.filename, mime: f.mime, size: f.size });
+
+const companyOut = (c) =>
+  c && { id: String(c._id ?? c.id), ...Object.fromEntries(COMPANY_FIELDS.map((f) => [f.key, c[f.key] || ''])) };
 
 const userOut = (u) =>
   u && {
@@ -55,6 +59,27 @@ export async function mongoStore(uri) {
       if (!ok(id)) return false;
       return (await DocFile.deleteOne({ _id: id, owner })).deletedCount > 0;
     },
+    // Newest first.
+    async listCompanies(owner) {
+      return (await Company.find({ owner }).sort({ createdAt: -1 }).lean()).map(companyOut);
+    },
+    async countCompanies(owner) {
+      return Company.countDocuments({ owner });
+    },
+    async getCompany(owner, id) {
+      return ok(id) ? companyOut(await Company.findOne({ _id: id, owner }).lean()) : null;
+    },
+    async addCompany(owner, data) {
+      return companyOut((await Company.create({ owner, ...data })).toObject());
+    },
+    async updateCompany(owner, id, data) {
+      if (!ok(id)) return null;
+      return companyOut(await Company.findOneAndUpdate({ _id: id, owner }, { $set: data }, { returnDocument: 'after' }).lean());
+    },
+    async deleteCompany(owner, id) {
+      if (!ok(id)) return false;
+      return (await Company.deleteOne({ _id: id, owner })).deletedCount > 0;
+    },
   };
 }
 
@@ -69,6 +94,7 @@ export async function fileStore(dir) {
   } catch (e) {
     if (e.code !== 'ENOENT') throw e;
   }
+  db.companies ??= [];
   let queue = Promise.resolve();
   const persist = () => {
     const snapshot = JSON.stringify(db, null, 2);
@@ -81,6 +107,7 @@ export async function fileStore(dir) {
   const newId = () => crypto.randomBytes(12).toString('hex');
   const findUser = (id) => db.users.find((u) => u.id === id);
   const findFile = (owner, id) => db.files.find((f) => f.id === id && f.owner === owner);
+  const findCompany = (owner, id) => db.companies.find((c) => c.id === id && c.owner === owner);
 
   return {
     async listUsers() {
@@ -129,6 +156,35 @@ export async function fileStore(dir) {
       db.files = db.files.filter((x) => x !== f);
       await persist();
       await fs.rm(path.join(blobs, f.id), { force: true });
+      return true;
+    },
+    async listCompanies(owner) {
+      return db.companies.filter((c) => c.owner === owner).map(companyOut).reverse();
+    },
+    async countCompanies(owner) {
+      return db.companies.filter((c) => c.owner === owner).length;
+    },
+    async getCompany(owner, id) {
+      return companyOut(findCompany(owner, id)) || null;
+    },
+    async addCompany(owner, data) {
+      const c = { id: newId(), owner, ...data };
+      db.companies.push(c);
+      await persist();
+      return companyOut(c);
+    },
+    async updateCompany(owner, id, data) {
+      const c = findCompany(owner, id);
+      if (!c) return null;
+      Object.assign(c, data);
+      await persist();
+      return companyOut(c);
+    },
+    async deleteCompany(owner, id) {
+      const c = findCompany(owner, id);
+      if (!c) return false;
+      db.companies = db.companies.filter((x) => x !== c);
+      await persist();
       return true;
     },
   };

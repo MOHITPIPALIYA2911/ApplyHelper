@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { COMPANY_FIELDS } from '../shared/schema.js';
 
 const userSchema = new mongoose.Schema(
   {
@@ -24,5 +25,14 @@ const fileSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+const companySchema = new mongoose.Schema(
+  {
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    ...Object.fromEntries(COMPANY_FIELDS.map((f) => [f.key, { type: String, default: '' }])),
+  },
+  { timestamps: true },
+);
+
 export const User = mongoose.model('User', userSchema);
 export const DocFile = mongoose.model('DocFile', fileSchema);
+export const Company = mongoose.model('Company', companySchema);

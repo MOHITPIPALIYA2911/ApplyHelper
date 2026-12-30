@@ -115,6 +115,22 @@ export const TEXTS = [
   { key: 'coverLetter', label: 'Cover letter' },
 ];
 
+export const COMPANY_STATUSES = ['Applied', 'Interview', 'Offer', 'Rejected'];
+
+export const COMPANY_FIELDS = [
+  { key: 'company', label: 'Company name', required: true },
+  { key: 'role', label: 'Role' },
+  { key: 'link', label: 'Job link', type: 'url' },
+  { key: 'salary', label: 'Salary', placeholder: '8 LPA' },
+  { key: 'location', label: 'Location' },
+  { key: 'appliedDate', label: 'Applied date', type: 'date', format: 'DD/MM/YYYY' },
+  { key: 'hrName', label: 'HR name' },
+  { key: 'hrPhone', label: 'HR number', type: 'tel' },
+  { key: 'status', label: 'Status', type: 'select', options: COMPANY_STATUSES, noEmpty: true },
+  { key: 'notes', label: 'Notes', type: 'textarea', wide: true },
+];
+
+export const MAX_COMPANIES = 1000;
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const MAX_FILES = 10;
 export const ALLOWED_EXT = ['pdf', 'doc', 'docx', 'png', 'jpg', 'jpeg', 'txt'];
@@ -149,6 +165,14 @@ function clean(value, field) {
 function cleanObject(src, fields) {
   const out = {};
   for (const f of fields) out[f.key] = clean(src?.[f.key], f);
+  return out;
+}
+
+export function normalizeCompany(input) {
+  const out = cleanObject(input, COMPANY_FIELDS);
+  if (!COMPANY_STATUSES.includes(out.status)) out.status = COMPANY_STATUSES[0];
+  // Stored links always start with http(s), so they are safe to open from the table.
+  if (out.link && !/^https?:\/\//i.test(out.link)) out.link = `https://${out.link}`;
   return out;
 }
 

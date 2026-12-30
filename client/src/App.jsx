@@ -4,6 +4,8 @@ import { api } from './api.js';
 import AuthPage from './AuthPage.jsx';
 import SetupPage from './SetupPage.jsx';
 import BoardPage from './BoardPage.jsx';
+import CompaniesPage from './CompaniesPage.jsx';
+import CompanyFormPage from './CompanyFormPage.jsx';
 
 const TAB_KEY = 'applykit_active';
 
@@ -53,6 +55,13 @@ export default function App() {
         path="/"
         element={user.setupDone ? <BoardPage user={user} onLogout={logout} /> : <Navigate to="/setup" replace />}
       />
+      {user.setupDone && (
+        <>
+          <Route path="/companies" element={<CompaniesPage />} />
+          <Route path="/companies/new" element={<CompanyFormPage />} />
+          <Route path="/companies/:id/edit" element={<CompanyFormPage />} />
+        </>
+      )}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
