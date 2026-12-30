@@ -34,7 +34,7 @@ Set `INVITE_CODE` before sharing the link so strangers cannot take the 4 profile
 
 ## Dragging documents into other websites
 
-Browsers block one website from dropping a file into another. The Chrome extension in `extension/` handles this. It also opens announcement links in a new window on the right half of the screen.
+Browsers block one website from dropping a file into another. The Chrome extension in `extension/` handles this. It also opens announcement and company job links in a new window on the right half of the screen.
 
 1. Open `chrome://extensions` and turn on Developer mode.
 2. Click Load unpacked and choose the `extension` folder.
