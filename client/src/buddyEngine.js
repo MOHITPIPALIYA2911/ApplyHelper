@@ -1,4 +1,5 @@
 import { BOX, drawBuddy } from './buddyDraw.js';
+import { clearestX, clearX, isClear, textBoxes } from './clearWay.js';
 import { isJailed, onJail } from './jail.js';
 import { makeNinjas } from './ninjas.js';
 import { makeStories, WALK } from './stories.js';
@@ -159,6 +160,7 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
   const stories = makeStories(canvas.parentElement, {
     floorY: (px) => floorAt(px).y,
     header: () => head() && surface(head()),
+    ropeX: (want, from, to, y) => clearestX(textBoxes(), { from, to, top: headBottom(), bottom: y, want }),
     say: (text, seconds) => say(text, seconds),
   });
 
@@ -224,6 +226,10 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
   }
 
   function throwRope() {
+    if (!isClear(textBoxes(), x, headBottom(), y)) {
+      ropeAt = clock + 10; // the page moved meanwhile
+      return think();
+    }
     ropeAt = clock + ROPE_EVERY;
     ropeTop = y - 14;
     go('throw', 0.5, () => {
@@ -237,7 +243,10 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
   function placeLadder(target) {
     const s = surface(target);
     const [a, b] = range(s);
-    if (!usable(s) || x < a - 1 || x > b + 1 || y - s.y < HEIGHT) return think();
+    if (!usable(s) || x < a - 1 || x > b + 1 || y - s.y < HEIGHT || !isClear(textBoxes(), x, s.y, y)) {
+      ladderAt = clock + 10; // the page moved meanwhile
+      return think();
+    }
     ladderAt = clock + rand(...LADDER_EVERY);
     ladder = { x, y, base: on.el, target, height: y - s.y, side: x < window.innerWidth / 2 ? 1 : -1, fallen: null, vy: 0, rest: 0 };
     go('place', 0.8, () => {
@@ -300,6 +309,28 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
   // A nap that could not be finished by then is given up.
   const roundLimit = () => LEVELS[level].nap[1] + SIT + LEVELS[level].play + 24;
 
+  // Where the rope can hang from the header down to this surface without covering text, or null.
+  function ropeWay(s, h, boxes) {
+    if (s.head || s.y - h.y <= 90) return null;
+    const [a, b] = range(s);
+    const [ha, hb] = range(h);
+    return clearX(boxes, { from: Math.max(a, ha), to: Math.min(b, hb), top: h.y, bottom: s.y, want: x });
+  }
+
+  // Cards too high to jump to from this surface, with a place for the ladder beside the text. Nearest first.
+  function ladderWays(s, all, boxes) {
+    if (s.head) return [];
+    const [a, b] = range(s);
+    return all
+      .filter((q) => q.el && !q.bar && !q.head && s.y - q.y > JUMP_UP)
+      .map((q) => {
+        const [qa, qb] = range(q);
+        return { q, start: clearX(boxes, { from: Math.max(a, qa), to: Math.min(b, qb), top: q.y, bottom: s.y, want: x + rand(-80, 80) }) };
+      })
+      .filter(({ start }) => start !== null)
+      .sort((p, r) => r.q.y - p.q.y);
+  }
+
   function decide() {
     if (storyCalls()) return goToCorner();
     const napDone = round.sleep < 3;
@@ -311,29 +342,24 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
     const all = surfaces().filter((q) => q.el !== s.el);
     const h = head() && surface(head());
 
-    if (clock >= ladderAt && !s.head && !ladder) {
-      // One of the nearest cards that is too high to jump to.
-      const high = all
-        .filter((q) => !q.bar && y - q.y > JUMP_UP)
-        .map((q) => ({ q, from: Math.max(a, range(q)[0]), to: Math.min(b, range(q)[1]) }))
-        .filter(({ from, to }) => from <= to)
-        .sort((p, r) => r.q.y - p.q.y)
-        .slice(0, 3);
-      if (high.length) {
-        const { q, from, to } = high[Math.floor(Math.random() * high.length)];
-        const start = clamp(x + rand(-80, 80), from, to);
+    const ladderDue = clock >= ladderAt && !ladder;
+    const ropeDue = clock >= ropeAt && h;
+    if (ladderDue || ropeDue) {
+      const boxes = textBoxes();
+      const rope = ropeDue ? ropeWay(s, h, boxes) : null;
+      const ladders = ladder ? [] : ladderWays(s, all, boxes);
+      // The rope cannot hang here without covering text, but it can from a card further up.
+      const toRope = ropeDue && rope === null ? ladders.filter(({ q }) => ropeWay(q, h, boxes) !== null) : [];
+      if (toRope.length || (ladderDue && ladders.length)) {
+        const ways = toRope.length ? toRope : ladders.slice(0, 3); // one of the nearest
+        const { q, start } = ways[Math.floor(Math.random() * ways.length)];
         return walkTo(start, () => placeLadder(q.el), { speed: Math.max(rand(22, 36), Math.abs(start - x) / 12) });
       }
-    }
-    if (clock >= ropeAt && h && !s.head && y - h.y > 90) {
-      const from = Math.max(a, range(h)[0]);
-      const to = Math.min(b, range(h)[1]);
-      if (from <= to) return walkTo(clamp(x, from, to), throwRope);
-    }
-
-    // It is time to climb, but it is already too high up: go down first.
-    if ((clock >= ladderAt && !ladder) || (clock >= ropeAt && h)) {
-      if (s.head || cardBelow(all)) return climbDown();
+      if (rope !== null) return walkTo(rope, throwRope);
+      // Nothing from up here, but there is a way from further down: go down first.
+      const bar = all.some((q) => q.bar);
+      const lower = all.filter((q) => !q.head && q.y > y && (q.el || !bar));
+      if (lower.some((q) => (ladderDue && ladderWays(q, all, boxes).length) || (ropeDue && ropeWay(q, h, boxes) !== null))) return climbDown();
     }
 
     if (!wish && napDone && round.sit >= 1.5 && (round.play < 1.5 || Math.random() < 0.3)) return go('sit', round.sit);
@@ -654,6 +680,10 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
         ox += Math.sign(left) * step;
         x += Math.sign(left) * step;
         return undefined;
+      }
+      if (arrived) {
+        ox = walk.ox;
+        x += left;
       }
       return arrived && next ? next() : decide();
     }

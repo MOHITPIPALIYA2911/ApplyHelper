@@ -28,7 +28,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // place: 'floor' follows the bottom of the page, 'head' the header, 'free' neither.
 const actor = (props) => ({ x: 0, y: 0, dir: 1, state: 'walk', t: 0, dur: 0, vy: 0, place: 'floor', beat: rand(0, 3), ...props });
 
-// page: { floorY(x), header(): { left, right, y } or null, say(text, seconds) }
+// page: { floorY(x), header(): { left, right, y } or null, ropeX(want, from, to, y), say(text, seconds) }
 export function makeStories(parent, page) {
   let canvas = null;
   let ctx;
@@ -127,7 +127,7 @@ export function makeStories(parent, page) {
 
     const h = page.header();
     const room = h && h.right - h.left >= 64;
-    const spot = room ? clamp(me.x, h.left + 30, h.right - 30) : me.x;
+    const spot = room ? page.ropeX(me.x, h.left + 30, h.right - 30, me.y) : me.x;
     if (room) yield* climbTogether(spot);
     face(me, girl);
     face(girl, me);
