@@ -1,4 +1,5 @@
 import { BOX, drawBuddy } from './buddyDraw.js';
+import { isJailed, onJail } from './jail.js';
 
 // Everything is in viewport pixels. (x, y) is the point between the feet.
 const GRAVITY = 900;
@@ -26,9 +27,13 @@ const LAUGH = 2.8; // seconds
 const LADDER_TIP = 0.6; // seconds the ladder takes to fall over
 const LADDER_REST = 2; // seconds it then lies on the lowest surface
 let laughNow = () => {};
+let whereNow = () => null;
 
 // Makes the creature laugh and say something in a bubble.
 export const buddyLaugh = (text) => laughNow(text);
+
+// The middle of the creature, or null when it is not on the page.
+export const buddyAt = () => whereNow();
 
 export function startBuddy(canvas, rope, bubble, ladderEl) {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
@@ -301,7 +306,10 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
     letGo({ vx: -dir * 70, vy: -190, then: () => go('dizzy', 1.4) });
   }
 
+  whereNow = () => (isJailed() ? null : { x, y: y - HEIGHT / 2 });
+
   laughNow = (text) => {
+    if (isJailed()) return;
     say(text, LAUGH);
     laughUntil = sayUntil;
     awakeUntil = clock + rand(6, 9);
@@ -328,10 +336,11 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
     if (e.pointerType === 'touch') return;
     pointer.x = e.clientX;
     pointer.y = e.clientY;
+    if (isJailed()) return;
     if (!near(e, 26)) hovering = false;
-    else if (!hovering && near(e, 16)) onHover();
+    else if (!hovering && !e.buttons && near(e, 16)) onHover();
   }
-  const onDown = (e) => near(e, 20) && hit(e.clientX);
+  const onDown = (e) => !isJailed() && near(e, 20) && hit(e.clientX);
 
   // ---------- movement ----------
   function land(s) {
@@ -512,11 +521,36 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
     frame = requestAnimationFrame(tick);
   }
 
-  frame = requestAnimationFrame(tick);
+  // Locked up, nothing runs and nothing shows. Let out, it falls from the icon it was locked in.
+  function onLock() {
+    cancelAnimationFrame(frame);
+    canvas.style.display = isJailed() ? 'none' : '';
+    if (isJailed()) {
+      for (const el of [rope, bubble, ladderEl]) el.style.display = 'none';
+      return;
+    }
+    dropIn();
+    hurtUntil = 0;
+    hovering = false;
+    const cell = document.querySelector('.app-head .logo')?.getBoundingClientRect();
+    if (cell) {
+      x = cell.left + cell.width / 2;
+      y = headBottom();
+      fallFrom = y;
+    }
+    last = undefined;
+    frame = requestAnimationFrame(tick);
+  }
+
+  if (isJailed()) onLock();
+  else frame = requestAnimationFrame(tick);
+  const stopJail = onJail(onLock);
   window.addEventListener('pointermove', onMove, { passive: true });
   window.addEventListener('pointerdown', onDown, { passive: true });
   return () => {
     laughNow = () => {};
+    whereNow = () => null;
+    stopJail();
     cancelAnimationFrame(frame);
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerdown', onDown);

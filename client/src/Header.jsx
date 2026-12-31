@@ -1,6 +1,7 @@
 import { mdiBullhorn, mdiLogout } from '@mdi/js';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCached } from './cache.js';
+import Logo from './Logo.jsx';
 import { canLeave, Icon, ThemeButton } from './ui.jsx';
 
 export default function Header({ user, onLogout }) {
@@ -18,8 +19,8 @@ export default function Header({ user, onLogout }) {
 
   return (
     <header className="app-head">
-      <Link className="brand small-brand" to="/" title="Board" onClick={go('/')}>
-        <img src="/favicon.svg" alt="" width="18" height="18" /> <span className="ellipsis">{user.name}</span>
+      <Link className="brand small-brand" to="/" title="Board" draggable={false} onClick={go('/')}>
+        <Logo /> <span className="ellipsis">{user.name}</span>
       </Link>
       <div className="row head-icons">
         <ThemeButton />

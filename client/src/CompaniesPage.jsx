@@ -23,7 +23,7 @@ function CompanyLog({ log }) {
   );
 }
 
-function CompanyTable({ companies, openLogs, onLog, onStatus, onDelete }) {
+function CompanyTable({ companies, bin, openLogs, onLog, onStatus, onDelete, onRestore, onDeleteForever }) {
   return (
     <div className="ctable-wrap">
       <table className="ctable">
@@ -54,18 +54,30 @@ function CompanyTable({ companies, openLogs, onLog, onStatus, onDelete }) {
                   </div>
                 </Cell>
                 <Cell label="Status" show>
-                  <select className={`status ${c.status.toLowerCase()}`} aria-label={`Status of ${c.company}`} value={c.status}
-                    disabled={c.pending} onChange={(e) => onStatus(c, e.target.value)}>
-                    {COMPANY_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
+                  {bin ? <span className={`status ${c.status.toLowerCase()}`}>{c.status}</span> : (
+                    <select className={`status ${c.status.toLowerCase()}`} aria-label={`Status of ${c.company}`} value={c.status}
+                      disabled={c.pending} onChange={(e) => onStatus(c, e.target.value)}>
+                      {COMPANY_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                  )}
                 </Cell>
                 <Cell label="" show>
                   <div className="actions">
                     <button type="button" className="btn small" aria-expanded={openLogs.has(c.id)} aria-label={`Log of ${c.company}`}
                       onClick={() => onLog(c.id)}>Log</button>
-                    {!c.pending && <Link className="btn small" to={`/companies/${c.id}/edit`} aria-label={`Edit ${c.company}`}>Edit</Link>}
-                    <button type="button" className="btn small danger" disabled={c.pending} aria-label={`Delete ${c.company}`}
-                      onClick={() => onDelete(c)}>Delete</button>
+                    {bin ? (
+                      <>
+                        <button type="button" className="btn small" aria-label={`Restore ${c.company}`} onClick={() => onRestore(c)}>Restore</button>
+                        <button type="button" className="btn small danger nowrap" aria-label={`Delete ${c.company} forever`}
+                          onClick={() => onDeleteForever(c)}>Delete forever</button>
+                      </>
+                    ) : (
+                      <>
+                        {!c.pending && <Link className="btn small" to={`/companies/${c.id}/edit`} aria-label={`Edit ${c.company}`}>Edit</Link>}
+                        <button type="button" className="btn small danger" disabled={c.pending} aria-label={`Delete ${c.company}`}
+                          onClick={() => onDelete(c)}>Delete</button>
+                      </>
+                    )}
                   </div>
                 </Cell>
               </tr>
@@ -86,18 +98,25 @@ export default function CompaniesPage() {
   const [query, setQuery] = useState('');
   const [openLogs, setOpenLogs] = useState(() => new Set());
 
-  const { active, rejected } = useMemo(() => {
+  const { active, rejected, binned } = useMemo(() => {
     const q = query.trim().toLowerCase();
     const found = (companies || [])
       .filter((c) => !q || [c.company, c.role].some((v) => v.toLowerCase().includes(q)))
       .sort((a, b) => b.appliedDate.localeCompare(a.appliedDate));
-    return { active: found.filter((c) => c.status !== REJECTED), rejected: found.filter((c) => c.status === REJECTED) };
+    const kept = found.filter((c) => !c.deletedAt);
+    return {
+      active: kept.filter((c) => c.status !== REJECTED),
+      rejected: kept.filter((c) => c.status === REJECTED),
+      binned: found.filter((c) => c.deletedAt).sort((a, b) => b.deletedAt.localeCompare(a.deletedAt)),
+    };
   }, [companies, query]);
 
   if (!companies) return <div className="center muted">{error || 'Loading…'}</div>;
 
+  const replaceIn = (c) => (next) => (d) => ({ ...d, companies: d.companies.map((x) => (x.id === c.id ? next(x) : x)) });
+
   const onStatus = (c, status) => {
-    const replace = (next) => (d) => ({ ...d, companies: d.companies.map((x) => (x.id === c.id ? next(x) : x)) });
+    const replace = replaceIn(c);
     showToast(status === REJECTED ? `${c.company} moved to Rejected` : `${c.company}: ${status}`);
     mutate('/companies', {
       optimistic: replace((x) => ({ ...x, status })),
@@ -107,10 +126,32 @@ export default function CompaniesPage() {
   };
 
   const onDelete = async (c) => {
-    if (!(await confirmDialog({ title: `Delete ${c.company}?`, text: 'Its log is deleted too. This cannot be undone.', action: 'Delete' }))) return;
+    if (!(await confirmDialog({ title: `Delete ${c.company}?`, text: 'It moves to the Bin. You can restore it from there.', action: 'Delete' }))) return;
+    const replace = replaceIn(c);
+    const deletedAt = new Date().toISOString();
+    showToast(`${c.company} moved to Bin`);
+    mutate('/companies', {
+      optimistic: replace((x) => ({ ...x, deletedAt })),
+      send: () => api(`/companies/${c.id}`, { method: 'DELETE' }),
+      done: (d, res) => replace(() => res.company)(d),
+    }).catch((e) => showToast(`${c.company} was not deleted: ${e.message}`, { error: true }));
+  };
+
+  const onRestore = (c) => {
+    const replace = replaceIn(c);
+    showToast(`${c.company} restored`);
+    mutate('/companies', {
+      optimistic: replace((x) => ({ ...x, deletedAt: null })),
+      send: () => api(`/companies/${c.id}/restore`, { method: 'POST' }),
+      done: (d, res) => replace(() => res.company)(d),
+    }).catch((e) => showToast(`${c.company} was not restored: ${e.message}`, { error: true }));
+  };
+
+  const onDeleteForever = async (c) => {
+    if (!(await confirmDialog({ title: `Delete ${c.company} forever?`, text: 'Its log is deleted too. This cannot be undone.', action: 'Delete forever' }))) return;
     mutate('/companies', {
       optimistic: (d) => ({ ...d, companies: d.companies.filter((x) => x.id !== c.id) }),
-      send: () => api(`/companies/${c.id}`, { method: 'DELETE' }),
+      send: () => api(`/companies/${c.id}/forever`, { method: 'DELETE' }),
     }).catch((e) => showToast(`${c.company} was not deleted: ${e.message}`, { error: true }));
   };
 
@@ -120,7 +161,7 @@ export default function CompaniesPage() {
     return next;
   });
 
-  const table = { openLogs, onLog, onStatus, onDelete };
+  const table = { openLogs, onLog, onStatus, onDelete, onRestore, onDeleteForever };
 
   return (
     <div className="companies">
@@ -147,6 +188,13 @@ export default function CompaniesPage() {
         <details className="card rejected-box">
           <summary>Rejected ({rejected.length})</summary>
           <CompanyTable companies={rejected} {...table} />
+        </details>
+      )}
+
+      {binned.length > 0 && (
+        <details className="card rejected-box">
+          <summary>Bin ({binned.length})</summary>
+          <CompanyTable bin companies={binned} {...table} />
         </details>
       )}
     </div>

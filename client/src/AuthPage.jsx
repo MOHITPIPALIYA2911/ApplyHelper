@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { buddyLaugh } from './buddyEngine.js';
 import { clearCache, preload } from './cache.js';
+import { setJailed } from './jail.js';
 import { ThemeButton } from './ui.jsx';
 
 const WAVE_MS = 700; // matches the pin-wave animation in styles.css
@@ -68,6 +69,8 @@ export default function AuthPage({ onAuth }) {
     api('/users').then(setData).catch((e) => setLoadError(e.message));
   };
   useEffect(load, []);
+  // Logging out lets Chiku out of jail.
+  useEffect(() => setJailed(false), []);
 
   const reset = () => {
     setSelected(null);

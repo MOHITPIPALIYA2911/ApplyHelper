@@ -32,6 +32,8 @@ const companySchema = new mongoose.Schema(
     ...Object.fromEntries(COMPANY_FIELDS.map((f) => [f.key, { type: String, default: '' }])),
     // Announcement entry this company was added from, as "<announcement id>:<item index>".
     source: { type: String, default: '' },
+    // Set while the company is in the Bin.
+    deletedAt: { type: Date, default: null },
     log: [{ _id: false, at: { type: Date, required: true }, text: { type: String, required: true } }],
   },
   { timestamps: true },
