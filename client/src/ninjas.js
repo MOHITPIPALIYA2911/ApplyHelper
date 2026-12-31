@@ -94,7 +94,8 @@ function drawBurst(ctx, b) {
   ctx.restore();
 }
 
-// aim: { x, y }, kept up to date by the caller. onBoom runs at every blast, onEnd when they have all left.
+// aim: { x, y }, kept up to date by the caller. onBoom runs at every blast, onEnd when
+// they have all left after a full fight.
 export function makeNinjas(parent, aim, { onBoom, onEnd }) {
   let canvas = null;
   let ctx;
@@ -110,6 +111,7 @@ export function makeNinjas(parent, aim, { onBoom, onEnd }) {
   let puffsDue = 0;
   let nextBoom = 0;
   let fightAt = 0;
+  let fled = false;
   let ink;
   let leaveAt = 0;
 
@@ -214,7 +216,7 @@ export function makeNinjas(parent, aim, { onBoom, onEnd }) {
     t += dt;
     if (t >= leaveAt + LEAVE) {
       stop();
-      onEnd();
+      if (!fled) onEnd();
       return;
     }
     const scale = Math.min(2, window.devicePixelRatio || 1);
@@ -258,6 +260,7 @@ export function makeNinjas(parent, aim, { onBoom, onEnd }) {
       ctx = canvas.getContext('2d');
       ink = getComputedStyle(canvas).color;
       t = 0;
+      fled = false;
       last = undefined;
       team = Array.from({ length: COUNT }, (_, i) => {
         const start = outside(i % 4);
@@ -283,7 +286,8 @@ export function makeNinjas(parent, aim, { onBoom, onEnd }) {
       frame = requestAnimationFrame(tick);
     },
     flee() {
-      if (canvas) t = Math.max(t, leaveAt);
+      fled = true;
+      t = Math.max(t, leaveAt);
     },
     stop,
   };

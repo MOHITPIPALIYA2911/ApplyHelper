@@ -2,7 +2,7 @@ import { BOX, drawBuddy } from './buddyDraw.js';
 import { isJailed, onJail } from './jail.js';
 import { makeNinjas } from './ninjas.js';
 import { makeStories, WALK } from './stories.js';
-import { takeStory, watchStoryClock } from './storyClock.js';
+import { orderStory, takeStory, watchStoryClock } from './storyClock.js';
 
 // Everything is in viewport pixels. (x, y) is the point between the feet.
 const GRAVITY = 900;
@@ -13,14 +13,39 @@ const BARS = '.board-foot, .savebar';
 
 const NAME = 'Chiku';
 const GIRL_NAME = 'Billudi';
-const FORGOT = 'Gay saali, tane maru name yad nahi rehtu!?'; // every 8th hover
+// Every 8th hover, with the first name of whoever is logged in: "Dayali gay, ...".
+let userName = '';
+export const setBuddyUser = (name = '') => {
+  const first = name.trim().split(/\s+/)[0];
+  userName = first.charAt(0).toUpperCase() + first.slice(1);
+};
+const forgot = () => `${userName ? `${userName}li gay` : 'Gay'}, tane maru naam yaad nahi rehtu?`;
 
 // Its day is made of rounds, five in 8 minutes: a nap, then sitting and playing. In seconds.
-const NAP = [50, 70];
-const MAX_NAP = 90;
 const SIT = 10;
-const PLAY = 26;
-const ROUND_LIMIT = 130; // a nap that could not be finished by then is given up
+// How active it is, chosen from the jail menu and remembered in this browser.
+export const LEVELS = {
+  lazy: { label: 'Lazy', nap: [80, 100], play: 12 },
+  normal: { label: 'Normal', nap: [50, 70], play: 26 },
+  hyper: { label: 'Hyper', nap: [10, 15], play: 70 },
+};
+const LEVEL_KEY = 'applykit_active';
+let level = 'normal';
+try {
+  const saved = localStorage.getItem(LEVEL_KEY);
+  if (Object.hasOwn(LEVELS, saved)) level = saved;
+} catch {
+  // Storage is blocked: stay normal.
+}
+export const readLevel = () => level;
+function saveLevel(value) {
+  level = value;
+  try {
+    localStorage.setItem(LEVEL_KEY, value);
+  } catch {
+    // Not remembered.
+  }
+}
 const ROPE_EVERY = 430; // about once in 8 minutes
 const LADDER_EVERY = [140, 185]; // two or three times in 8 minutes
 
@@ -34,12 +59,18 @@ const LADDER_TIP = 0.6; // seconds the ladder takes to fall over
 const LADDER_REST = 2; // seconds it then lies on the lowest surface
 let laughNow = () => {};
 let whereNow = () => null;
+let order = null;
 
 // Makes the creature laugh and say something in a bubble.
 export const buddyLaugh = (text) => laughNow(text);
 
 // The middle of the creature, or null when it is not on the page.
 export const buddyAt = () => whereNow();
+
+// What it does once it is let out of jail: { story }, { behaviour } or { level }.
+export const buddyOrder = (value) => {
+  order = value;
+};
 
 export function startBuddy(canvas, rope, bubble, ladderEl) {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
@@ -83,7 +114,9 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
   let hoveringGirl = false;
   let due = { wait: Infinity, next: 'friends' }; // the next story
   let hovers = 0;
-  let round = { start: 0, sleep: rand(...NAP), sit: SIT, play: PLAY }; // seconds left of each
+  let round = { start: 0, sleep: rand(...LEVELS[level].nap), sit: SIT, play: LEVELS[level].play }; // seconds left of each
+  let ordered = null; // a story the user asked for
+  let wish = null; // { name, until }: a move that needs the right cards around it
   let awakeUntil = rand(4, 8); // no nap before this time
   let ropeAt = rand(60, 300); // not before this time
   let ladderAt = rand(20, 80);
@@ -230,8 +263,8 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
   };
 
   // Stories start in the lower left corner. It sets off early, so that it is there in time.
-  const corner = () => (due.next === 'friends' ? 14 : 60);
-  const storyCalls = () => head() && !ninjas.busy() && due.wait <= Math.max(0, x - corner()) / WALK;
+  const corner = () => ((ordered || due.next) === 'friends' ? 14 : 60);
+  const storyCalls = () => head() && !ninjas.busy() && (ordered || due.wait <= Math.max(0, x - corner()) / WALK);
 
   function goToCorner() {
     if (on.el && on.el !== floorAt(corner()).el) return climbDown();
@@ -239,7 +272,8 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
   }
 
   function startStory() {
-    const name = takeStory();
+    const name = ordered || takeStory();
+    ordered = null;
     due.wait = Infinity; // until the clock ticks again
     if (!name) return decide();
     on = null;
@@ -259,13 +293,17 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
   function newRound() {
     // Half of a missed nap is made up for, and playing too long shortens the next play.
     const missed = Math.max(0, round.sleep) / 2;
-    round = { start: clock, sleep: Math.min(MAX_NAP, rand(...NAP) + missed), sit: SIT, play: clamp(PLAY + round.play, 10, PLAY + 10) };
+    const { nap, play: fun } = LEVELS[level];
+    round = { start: clock, sleep: Math.min(nap[1] + 20, rand(...nap) + missed), sit: SIT, play: clamp(fun + round.play, 10, fun + 10) };
   }
+
+  // A nap that could not be finished by then is given up.
+  const roundLimit = () => LEVELS[level].nap[1] + SIT + LEVELS[level].play + 24;
 
   function decide() {
     if (storyCalls()) return goToCorner();
     const napDone = round.sleep < 3;
-    if (napDone ? round.sit < 1.5 && round.play < 1.5 : clock - round.start > ROUND_LIMIT) newRound();
+    if (napDone ? round.sit < 1.5 && round.play < 1.5 : clock - round.start > roundLimit()) newRound();
     if (round.sleep >= 3 && clock >= awakeUntil) return go('sleep', round.sleep, () => go('stretch', 0.8));
 
     const s = surface(on.el);
@@ -298,7 +336,7 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
       if (s.head || cardBelow(all)) return climbDown();
     }
 
-    if (napDone && round.sit >= 1.5 && (round.play < 1.5 || Math.random() < 0.3)) return go('sit', round.sit);
+    if (!wish && napDone && round.sit >= 1.5 && (round.play < 1.5 || Math.random() < 0.3)) return go('sit', round.sit);
     return play(s, a, b, all);
   }
 
@@ -334,6 +372,18 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
         }
       }
     }
+    if (wish) {
+      const ways = wish.name === 'jump' ? jumps : climbs;
+      if (clock > wish.until) wish = null;
+      else if (ways.length) {
+        wish = null;
+        return ways[Math.floor(Math.random() * ways.length)]();
+      } else if (!low) return climbDown();
+      else {
+        ladderAt = Math.min(ladderAt, clock); // the cards are up there
+        return walkTo(rand(a, b));
+      }
+    }
     if (jumps.length) add(4, () => jumps[Math.floor(Math.random() * jumps.length)]());
     if (climbs.length) add(2, () => climbs[Math.floor(Math.random() * climbs.length)]());
 
@@ -355,7 +405,88 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
     return think();
   }
 
+  // ---------- on the user's order ----------
+  const hop = (times) => go('crouch', 0.16, () => letGo({ vy: -210, then: times > 1 ? () => hop(times - 1) : null }));
+  const ACTS = {
+    sleep: () => go('sleep', 10, () => go('stretch', 0.8)),
+    stretch: () => go('stretch', 1.6),
+    sit: () => go('sit', 8),
+    think: () => go('think', 3.5),
+    walk: () => walkTo(x + 100),
+    crawl: () => walkTo(x + 70, null, { crawl: true }),
+    hop: () => hop(3),
+    down: () => climbDown(),
+    dance: () => go('dance', 5),
+    kick: () => go('kick', 1.4),
+    tease: () => go('tease', 3),
+    laugh: () => {
+      say('Hahaha 😂', LAUGH);
+      go('laugh', LAUGH);
+    },
+    cry: () => go('cry', 5),
+    dizzy: () => go('dizzy', 3),
+    hit: () => hit(x + 10),
+    ninjas: () => {
+      callNinjas();
+      go('tease', 2.5);
+    },
+    rope: () => {
+      ropeAt = clock;
+      ladderAt = Math.max(ladderAt, clock + 60);
+      decide();
+    },
+    ladder: () => {
+      ladderAt = clock;
+      ropeAt = Math.max(ropeAt, clock + 60);
+      decide();
+    },
+    jump: () => {
+      wish = { name: 'jump', until: clock + 60 };
+      decide();
+    },
+    climb: () => {
+      wish = { name: 'climb', until: clock + 60 };
+      decide();
+    },
+  };
+
+  // Steps out of the icon onto the free part of the header and does it there.
+  function perform(name) {
+    const s = surface(head());
+    awakeUntil = clock + 45;
+    if (!usable(s)) {
+      next = ACTS[name]; // no room: after landing
+      return;
+    }
+    const [a] = range(s);
+    on = { el: s.el };
+    ox = a - s.left;
+    x = a;
+    y = s.y;
+    walkTo(a + 70, ACTS[name], { speed: WALK });
+  }
+
+  function obey({ story, behaviour, level: chosen }) {
+    if (story) {
+      ordered = story;
+      orderStory(story);
+      due.wait = Infinity; // until the clock ticks again
+    }
+    if (chosen) {
+      saveLevel(chosen);
+      round = { start: clock, sleep: 0, sit: 0, play: 0 };
+      newRound();
+    }
+    if (behaviour && head()) perform(behaviour);
+  }
+
   // ---------- reactions ----------
+  function callNinjas() {
+    hitTimes = [];
+    say('Doston, bachao!', 2);
+    ninjas.attack();
+  }
+
   // Clicked: it gets knocked away, also off a wall, rope or ladder.
   function hit(fromX) {
     dir = x < fromX ? 1 : -1; // facing whoever hit it
@@ -368,11 +499,8 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
     awakeUntil = clock + rand(9, 12);
     const now = performance.now();
     hitTimes = ninjas.busy() ? [] : [...hitTimes, now].filter((at) => now - at < HITS_WITHIN * 1000);
-    if (hitTimes.length >= HITS) {
-      hitTimes = [];
-      say('Doston, bachao!', 2);
-      ninjas.attack();
-    } else say('Aah!', 0.9);
+    if (hitTimes.length >= HITS) callNinjas();
+    else say('Aah!', 0.9);
     letGo({ vx: -dir * 70, vy: -190, then: () => go('dizzy', 1.4) });
   }
 
@@ -398,7 +526,7 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
     hovering = true;
     hovers++;
     if (clock < laughUntil || clock < hurtUntil) return;
-    if (hovers % 8 === 0) say(FORGOT, 4.5);
+    if (hovers % 8 === 0) say(forgot(), 4.5);
     else say(NAME, 1.6);
   }
 
@@ -463,6 +591,8 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
   // A new page: drop in from above the window, past the header.
   function dropIn() {
     stories.stop();
+    if (!head()) ordered = null;
+    wish = null;
     page = window.location.pathname;
     pageHead = head();
     sayUntil = 0;
@@ -622,6 +752,7 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
     canvas.style.display = isJailed() ? 'none' : '';
     if (isJailed()) {
       hitTimes = [];
+      ordered = null;
       ninjas.flee();
       stories.leave(clock, ink);
       for (const el of [rope, bubble, ladderEl]) el.style.display = 'none';
@@ -636,6 +767,9 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
       y = headBottom();
       fallFrom = y;
     }
+    const wanted = order;
+    order = null;
+    if (wanted) obey(wanted);
     last = undefined;
     frame = requestAnimationFrame(tick);
   }

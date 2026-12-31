@@ -42,10 +42,15 @@ export function watchStoryClock(counts, onTick) {
   return () => clearInterval(timer);
 }
 
+const restart = (played) => write({ seconds: 0, at: Date.now(), next: played === 'friends' ? 'billudi' : 'friends' });
+
+// The user started this story, so the count begins again from zero.
+export const orderStory = (name) => restart(name);
+
 // Starts the count again. Returns null when another window has just played this story.
 export function takeStory() {
   const { seconds, next } = read();
   if (EVERY - seconds > 200) return null;
-  write({ seconds: 0, at: Date.now(), next: next === 'friends' ? 'billudi' : 'friends' });
+  restart(next);
   return next;
 }
