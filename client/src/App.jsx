@@ -9,6 +9,7 @@ import BoardPage from './BoardPage.jsx';
 import AnnouncementFormPage from './AnnouncementFormPage.jsx';
 import AnnouncementsPage from './AnnouncementsPage.jsx';
 import Buddy from './Buddy.jsx';
+import { setBuddyUser } from './buddyEngine.js';
 import Header from './Header.jsx';
 import CompaniesPage from './CompaniesPage.jsx';
 import CompanyFormPage from './CompanyFormPage.jsx';
@@ -49,6 +50,7 @@ function Pages() {
   }, [pathname]);
 
   const userId = user?.id;
+  useEffect(() => setBuddyUser(user?.name), [user?.name]);
   useEffect(() => {
     if (!userId) return;
     // Drafts belong to the profile that typed them.

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { BOX, drawBuddy } from './buddyDraw.js';
 import { buddyAt } from './buddyEngine.js';
+import JailMenu from './JailMenu.jsx';
 import { isJailed, meowDue, onJail, setJailed } from './jail.js';
 import { playMeow } from './meow.js';
 
@@ -42,13 +43,16 @@ function Meow() {
   return count > 0 && <span key={count} className="meow" aria-hidden="true">Meow!</span>;
 }
 
-// The icon in the corner. Dropped on Chiku it locks Chiku up; a double click lets Chiku out.
+// The icon in the corner. Dropped on Chiku it locks Chiku up; a click then opens
+// its options and a double click lets Chiku out.
 export default function Logo() {
   const jailed = useSyncExternalStore(onJail, isJailed);
   const ref = useRef(null);
   const drag = useRef(null);
   const moved = useRef(false); // the click that follows a drag is not a click
   const lastClick = useRef(-Infinity);
+  const [menu, setMenu] = useState(false);
+  const closeMenu = useCallback(() => setMenu(false), []);
 
   const end = () => {
     if (!drag.current) return;
@@ -96,7 +100,9 @@ export default function Logo() {
     if (!drag.current || !e.isPrimary) return;
     const caught = moved.current && reaches();
     end();
-    if (caught) setJailed(true);
+    if (!caught) return;
+    setMenu(false);
+    setJailed(true);
   };
 
   const onClick = (e) => {
@@ -107,14 +113,18 @@ export default function Logo() {
     if (moved.current) return;
     if (e.timeStamp - lastClick.current < DOUBLE_MS) {
       lastClick.current = -Infinity;
+      setMenu(false);
       setJailed(false);
-    } else lastClick.current = e.timeStamp;
+    } else {
+      lastClick.current = e.timeStamp;
+      setMenu(!menu);
+    }
   };
 
   return (
-    <span ref={ref} className={`logo ${jailed ? 'jail' : ''}`} title={jailed ? 'Double click to free Chiku' : undefined}
+    <span ref={ref} className={`logo ${jailed ? 'jail' : ''}`} title={jailed ? 'Click for options, double click to free Chiku' : undefined}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={end} onClick={onClick}>
-      {jailed ? <><JailPhoto /><Meow /></> : <img src="/favicon.svg" alt="" width="18" height="18" draggable={false} />}
+      {jailed ? <><JailPhoto /><Meow />{menu && <JailMenu icon={ref.current} onClose={closeMenu} />}</> : <img src="/favicon.svg" alt="" width="18" height="18" draggable={false} />}
     </span>
   );
 }
