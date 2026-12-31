@@ -36,7 +36,7 @@ export default function CompanyFormPage() {
   const [error, setError] = useState('');
   const [touched, setTouched] = useState(false);
   useLeaveGuard(touched);
-  const company = edits || data?.companies.find((c) => c.id === id);
+  const company = edits || data?.companies.find((c) => c.id === id && !c.deletedAt);
   const back = id ? '/companies' : '/';
 
   if (!company) {

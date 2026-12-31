@@ -11,6 +11,7 @@ const companyOut = (c) =>
   c && {
     id: String(c._id ?? c.id),
     ...Object.fromEntries(COMPANY_FIELDS.map((f) => [f.key, c[f.key] || ''])),
+    deletedAt: c.deletedAt ? new Date(c.deletedAt).toISOString() : null,
     log: (c.log || []).map(({ at, text }) => ({ at: new Date(at).toISOString(), text })),
   };
 
@@ -98,7 +99,7 @@ export async function mongoStore(uri) {
       return (await Company.deleteOne({ _id: id, owner })).deletedCount > 0;
     },
     async listCompanySources(owner) {
-      return (await Company.find({ owner, source: { $gt: '' } }).select('source').lean()).map((c) => c.source);
+      return (await Company.find({ owner, source: { $gt: '' }, deletedAt: null }).select('source').lean()).map((c) => c.source);
     },
     // Announcements are shared by all profiles. Newest first.
     async listAnnouncements() {
@@ -226,7 +227,7 @@ export async function fileStore(dir) {
       return true;
     },
     async listCompanySources(owner) {
-      return db.companies.filter((c) => c.owner === owner && c.source).map((c) => c.source);
+      return db.companies.filter((c) => c.owner === owner && c.source && !c.deletedAt).map((c) => c.source);
     },
     async listAnnouncements() {
       return db.announcements.map(announcementOut).reverse();

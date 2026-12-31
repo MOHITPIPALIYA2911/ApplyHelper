@@ -233,8 +233,31 @@ app.put('/api/companies/:id', requireAuth, async (req, res) => {
   res.json({ company });
 });
 
+// Moves the company to the Bin.
 app.delete('/api/companies/:id', requireAuth, async (req, res) => {
-  if (!(await store.deleteCompany(req.user.id, req.params.id))) return res.status(404).json({ error: 'Company not found.' });
+  const existing = await store.getCompany(req.user.id, req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Company not found.' });
+  if (existing.deletedAt) return res.json({ company: existing });
+  const company = await store.updateCompany(req.user.id, req.params.id, { deletedAt: new Date() }, logEntries(['Moved to Bin']));
+  if (!company) return res.status(404).json({ error: 'Company not found.' });
+  res.json({ company });
+});
+
+app.post('/api/companies/:id/restore', requireAuth, async (req, res) => {
+  const existing = await store.getCompany(req.user.id, req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Company not found.' });
+  if (!existing.deletedAt) return res.json({ company: existing });
+  const company = await store.updateCompany(req.user.id, req.params.id, { deletedAt: null }, logEntries(['Restored from Bin']));
+  if (!company) return res.status(404).json({ error: 'Company not found.' });
+  res.json({ company });
+});
+
+// Only a company that is already in the Bin can be deleted for good.
+app.delete('/api/companies/:id/forever', requireAuth, async (req, res) => {
+  const existing = await store.getCompany(req.user.id, req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Company not found.' });
+  if (!existing.deletedAt) return res.status(400).json({ error: 'Move the company to the Bin first.' });
+  await store.deleteCompany(req.user.id, req.params.id);
   res.json({ ok: true });
 });
 

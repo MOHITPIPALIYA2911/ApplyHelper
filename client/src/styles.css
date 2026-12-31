@@ -295,6 +295,7 @@ button.icon-btn { border: 0; background: none; padding: 0; cursor: pointer; }
 .status.interview { background: var(--amber-bg); color: var(--amber); }
 .status.offer { background: var(--green-bg); color: var(--green); }
 .status.rejected { background: var(--red-bg); color: var(--danger); }
+span.status { display: inline-block; border-radius: 8px; }
 .status option { background: var(--card); color: var(--text); }
 .rejected-box > summary { padding: 12px; cursor: pointer; font-weight: 600; }
 
