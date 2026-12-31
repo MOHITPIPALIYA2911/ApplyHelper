@@ -1,5 +1,8 @@
 import { BOX, drawBuddy } from './buddyDraw.js';
 import { isJailed, onJail } from './jail.js';
+import { makeNinjas } from './ninjas.js';
+import { makeStories, WALK } from './stories.js';
+import { takeStory, watchStoryClock } from './storyClock.js';
 
 // Everything is in viewport pixels. (x, y) is the point between the feet.
 const GRAVITY = 900;
@@ -9,6 +12,7 @@ const CARDS = '.bcard, .doc-card, .section, .item, .companies > .card, .companie
 const BARS = '.board-foot, .savebar';
 
 const NAME = 'Chiku';
+const GIRL_NAME = 'Billudi';
 const FORGOT = 'Gay saali, tane maru name yad nahi rehtu!?'; // every 8th hover
 
 // Its day is made of rounds, five in 8 minutes: a nap, then sitting and playing. In seconds.
@@ -24,6 +28,8 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 const LAUGH = 2.8; // seconds
+const HITS = 10; // this many hits
+const HITS_WITHIN = 15; // in this many seconds bring its friends
 const LADDER_TIP = 0.6; // seconds the ladder takes to fall over
 const LADDER_REST = 2; // seconds it then lies on the lowest surface
 let laughNow = () => {};
@@ -40,6 +46,15 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
 
   const ctx = canvas.getContext('2d');
   const pointer = { x: -999, y: -999 };
+  const aim = { x: 0, y: 0 }; // the mouse, or the last touch
+  let hitTimes = [];
+  const ninjas = makeNinjas(canvas.parentElement, aim, {
+    // The card under the pointer shakes with every blast.
+    onBoom: () => nudge(document.elementFromPoint(aim.x, aim.y)?.closest(CARDS), ['translate(4px, -2px)', 'translate(-4px, 2px)', 'translate(3px, 1px)', 'translate(-2px, -1px)'], 320),
+    onEnd: () => {
+      if (on && !isJailed()) go('dance', 2.5);
+    },
+  });
   let state = 'air';
   let t = 0; // seconds in this state
   let dur = 0;
@@ -62,8 +77,11 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
   let inkAt = -1;
   let clock = 0;
   let sayUntil = 0;
+  let speaker = null; // who the bubble belongs to, null for Chiku
   let laughUntil = 0;
   let hovering = false;
+  let hoveringGirl = false;
+  let due = { wait: Infinity, next: 'friends' }; // the next story
   let hovers = 0;
   let round = { start: 0, sleep: rand(...NAP), sit: SIT, play: PLAY }; // seconds left of each
   let awakeUntil = rand(4, 8); // no nap before this time
@@ -98,6 +116,19 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
   const surfaces = () => [null, ...document.querySelectorAll(`.app-head, ${BARS}, ${CARDS}`)].map(surface).filter(usable);
   const range = (s) => [Math.max(s.left, 0) + 6, Math.min(s.right, window.innerWidth) - 6];
 
+  // The lowest surface at this x: a bar at the bottom of the page, or the bottom of the window.
+  function floorAt(at) {
+    const px = clamp(at, 0, document.documentElement.clientWidth - 1); // also for those still off the screen
+    const bars = [...document.querySelectorAll(BARS)].map(surface).filter((s) => usable(s) && px >= s.left && px <= s.right);
+    return bars[0] || surface(null);
+  }
+
+  const stories = makeStories(canvas.parentElement, {
+    floorY: (px) => floorAt(px).y,
+    header: () => head() && surface(head()),
+    say: (text, seconds) => say(text, seconds),
+  });
+
   // A small push that does not move anything for real. Skipped while the user types in that card.
   function nudge(el, frames, duration) {
     if (!el || !el.matches(CARDS) || el.contains(document.activeElement)) return;
@@ -123,10 +154,10 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
     go('air', 0, options.then);
   }
 
-  function walkTo(targetX, then, { speed = rand(22, 36), crawl = false } = {}) {
+  function walkTo(targetX, then, { speed = rand(22, 36), crawl = false, limit = 15 } = {}) {
     const s = surface(on.el);
     const [a, b] = range(s);
-    walk = { ox: clamp(targetX, a, b) - s.left, speed, crawl };
+    walk = { ox: clamp(targetX, a, b) - s.left, speed, crawl, limit };
     go(crawl ? 'crawl' : 'walk', 0, then);
   }
 
@@ -198,6 +229,33 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
     go('crouch', 0.16, () => letGo({ vy: -130, ignore: el }));
   };
 
+  // Stories start in the lower left corner. It sets off early, so that it is there in time.
+  const corner = () => (due.next === 'friends' ? 14 : 60);
+  const storyCalls = () => head() && !ninjas.busy() && due.wait <= Math.max(0, x - corner()) / WALK;
+
+  function goToCorner() {
+    if (on.el && on.el !== floorAt(corner()).el) return climbDown();
+    return walkTo(corner(), startStory, { speed: WALK, limit: 300 });
+  }
+
+  function startStory() {
+    const name = takeStory();
+    due.wait = Infinity; // until the clock ticks again
+    if (!name) return decide();
+    on = null;
+    return stories.start(name, x, y);
+  }
+
+  function moveStory(dt) {
+    ({ x, y, dir, state, t, dur, vy } = stories.update(dt));
+    if (stories.active()) return;
+    const s = floorAt(x);
+    on = { el: s.el };
+    ox = x - s.left;
+    awakeUntil = clock + rand(4, 8);
+    think();
+  }
+
   function newRound() {
     // Half of a missed nap is made up for, and playing too long shortens the next play.
     const missed = Math.max(0, round.sleep) / 2;
@@ -205,6 +263,7 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
   }
 
   function decide() {
+    if (storyCalls()) return goToCorner();
     const napDone = round.sleep < 3;
     if (napDone ? round.sit < 1.5 && round.play < 1.5 : clock - round.start > ROUND_LIMIT) newRound();
     if (round.sleep >= 3 && clock >= awakeUntil) return go('sleep', round.sleep, () => go('stretch', 0.8));
@@ -301,8 +360,19 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
   function hit(fromX) {
     dir = x < fromX ? 1 : -1; // facing whoever hit it
     hurtUntil = clock + 1.6;
+    if (stories.active()) {
+      say('Aah!', 0.9);
+      stories.hit();
+      return;
+    }
     awakeUntil = clock + rand(9, 12);
-    say('Aah!', 0.9);
+    const now = performance.now();
+    hitTimes = ninjas.busy() ? [] : [...hitTimes, now].filter((at) => now - at < HITS_WITHIN * 1000);
+    if (hitTimes.length >= HITS) {
+      hitTimes = [];
+      say('Doston, bachao!', 2);
+      ninjas.attack();
+    } else say('Aah!', 0.9);
     letGo({ vx: -dir * 70, vy: -190, then: () => go('dizzy', 1.4) });
   }
 
@@ -317,7 +387,8 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
     if (on) go('laugh', LAUGH);
   };
 
-  function say(text, seconds) {
+  function say(text, seconds, who = null) {
+    speaker = who;
     bubble.textContent = text;
     sayUntil = clock + seconds;
   }
@@ -331,16 +402,31 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
     else say(NAME, 1.6);
   }
 
-  const near = (e, distance) => Math.hypot(e.clientX - x, e.clientY - (y - HEIGHT / 2)) < distance;
+  const distance = (e, p) => Math.hypot(e.clientX - p.x, e.clientY - (p.y - HEIGHT / 2));
+  const near = (e, reach) => distance(e, { x, y }) < reach;
   function onMove(e) {
+    aim.x = e.clientX;
+    aim.y = e.clientY;
     if (e.pointerType === 'touch') return;
     pointer.x = e.clientX;
     pointer.y = e.clientY;
     if (isJailed()) return;
+    const girl = stories.girl();
+    if (girl && !e.buttons && distance(e, girl) < Math.min(16, distance(e, { x, y }))) {
+      if (!hoveringGirl) say(GIRL_NAME, 1.6, girl);
+      hoveringGirl = true;
+      hovering = false;
+      return;
+    }
+    hoveringGirl = false;
     if (!near(e, 26)) hovering = false;
     else if (!hovering && !e.buttons && near(e, 16)) onHover();
   }
-  const onDown = (e) => !isJailed() && near(e, 20) && hit(e.clientX);
+  function onDown(e) {
+    aim.x = e.clientX;
+    aim.y = e.clientY;
+    if (!isJailed() && near(e, 20)) hit(e.clientX);
+  }
 
   // ---------- movement ----------
   function land(s) {
@@ -376,6 +462,7 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
 
   // A new page: drop in from above the window, past the header.
   function dropIn() {
+    stories.stop();
     page = window.location.pathname;
     pageHead = head();
     sayUntil = 0;
@@ -406,10 +493,15 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
 
   function update(dt) {
     clock += dt;
-    round[state === 'sleep' || state === 'sit' ? state : 'play'] -= dt;
+    const inStory = stories.active();
+    if (!inStory) round[state === 'sleep' || state === 'sit' ? state : 'play'] -= dt;
+    // A story goes on when the page changes, but not after logout.
+    if (inStory && pageHead === head()) page = window.location.pathname;
     if (page !== window.location.pathname || pageHead !== head()) dropIn();
     t += dt;
     if (ladder) moveLadder(dt);
+    if (stories.active()) return moveStory(dt);
+    if (state === 'sleep' && t > 1 && storyCalls()) go('stretch', 0.8);
     if (on) {
       const s = surface(on.el);
       // The card scrolled away or was removed: fall.
@@ -428,7 +520,7 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
       const step = walk.speed * (walk.crawl ? 0.6 : 1) * dt;
       if (Math.abs(left) > 0.5) dir = Math.sign(left);
       const arrived = Math.abs(left) <= step;
-      if (!arrived && t < 15) {
+      if (!arrived && t < walk.limit) {
         ox += Math.sign(left) * step;
         x += Math.sign(left) * step;
         return undefined;
@@ -500,11 +592,12 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
     bubble.style.display = talking ? 'block' : 'none';
     if (talking) {
       const half = bubble.offsetWidth / 2;
-      const above = y - 30 - bubble.offsetHeight;
-      const left = clamp(x, half + 6, window.innerWidth - half - 6) - half;
-      bubble.style.transform = `translate(${left}px, ${above > 4 ? above : y + 10}px)`;
+      const at = speaker || { x, y };
+      const above = at.y - 30 - bubble.offsetHeight;
+      const left = clamp(at.x, half + 6, window.innerWidth - half - 6) - half;
+      bubble.style.transform = `translate(${left}px, ${above > 4 ? above : at.y + 10}px)`;
     }
-    const roped = state === 'throw' || state === 'rope';
+    const roped = !stories.active() && (state === 'throw' || state === 'rope');
     rope.style.display = roped ? 'block' : 'none';
     if (roped) {
       rope.style.transform = `translate(${x + dir * 1.5}px, ${ropeTop}px)`;
@@ -515,9 +608,11 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
   let frame;
   let last;
   function tick(now) {
-    update(Math.min(0.04, (now - (last ?? now)) / 1000));
+    const dt = Math.min(0.04, (now - (last ?? now)) / 1000);
+    update(dt);
     last = now;
     render();
+    stories.draw(dt, clock, ink);
     frame = requestAnimationFrame(tick);
   }
 
@@ -526,6 +621,9 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
     cancelAnimationFrame(frame);
     canvas.style.display = isJailed() ? 'none' : '';
     if (isJailed()) {
+      hitTimes = [];
+      ninjas.flee();
+      stories.leave(clock, ink);
       for (const el of [rope, bubble, ladderEl]) el.style.display = 'none';
       return;
     }
@@ -545,12 +643,18 @@ export function startBuddy(canvas, rope, bubble, ladderEl) {
   if (isJailed()) onLock();
   else frame = requestAnimationFrame(tick);
   const stopJail = onJail(onLock);
+  const stopClock = watchStoryClock(() => document.visibilityState === 'visible' && head(), (next) => {
+    due = next;
+  });
   window.addEventListener('pointermove', onMove, { passive: true });
   window.addEventListener('pointerdown', onDown, { passive: true });
   return () => {
     laughNow = () => {};
     whereNow = () => null;
     stopJail();
+    stopClock();
+    ninjas.stop();
+    stories.stop();
     cancelAnimationFrame(frame);
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerdown', onDown);
