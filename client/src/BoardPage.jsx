@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { mdiBullhorn, mdiDomain, mdiDownload, mdiLogout } from '@mdi/js';
-import { api, fileUrl, formatSize } from './api.js';
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { mdiDomain, mdiDownload } from '@mdi/js';
+import { fileUrl, formatSize } from './api.js';
+import { blobUrl, useCached } from './cache.js';
+import { Icon, showToast } from './ui.jsx';
 import { buildSections, copyText, DATE_FORMATS, formatDate } from './board.js';
 
 function Draggable({ value, label, onCopy, className = 'drag', children }) {
@@ -53,31 +55,21 @@ function DateField({ field, onCopy }) {
 }
 
 function DocCard({ file }) {
-  const [blob, setBlob] = useState(null);
+  const [localUrl, setLocalUrl] = useState(null);
 
   useEffect(() => {
     let alive = true;
-    let url;
-    fetch(fileUrl(file.id), { credentials: 'same-origin' })
-      .then((r) => (r.ok ? r.blob() : Promise.reject()))
-      .then((b) => {
-        if (!alive) return;
-        const f = new File([b], file.filename, { type: file.mime });
-        url = URL.createObjectURL(f);
-        setBlob({ f, url });
-      })
-      .catch(() => {});
+    blobUrl(file).then((url) => alive && setLocalUrl(url));
     return () => {
       alive = false;
-      if (url) URL.revokeObjectURL(url);
     };
-  }, [file.id, file.filename, file.mime]);
+  }, [file]);
 
   const onDragStart = (e) => {
     const dt = e.dataTransfer;
     dt.effectAllowed = 'copy';
     const abs = new URL(fileUrl(file.id), window.location.href).href;
-    dt.setData('DownloadURL', `${file.mime}:${file.filename}:${blob?.url || abs}`);
+    dt.setData('DownloadURL', `${file.mime}:${file.filename}:${localUrl || abs}`);
     // Marker read by the ApplyKit browser extension.
     dt.setData('application/x-applykit-file', file.id);
   };
@@ -90,58 +82,20 @@ function DocCard({ file }) {
         <div className="muted small ellipsis">{file.filename}</div>
       </div>
       <a className="icon-btn" href={fileUrl(file.id)} draggable={false} aria-label={`Download ${file.label}`} title="Download">
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d={mdiDownload} fill="currentColor" /></svg>
+        <Icon path={mdiDownload} size={16} />
       </a>
     </div>
   );
 }
 
-export default function BoardPage({ user, onLogout }) {
-  const [profile, setProfile] = useState(null);
-  const [files, setFiles] = useState([]);
-  const [error, setError] = useState('');
+export default function BoardPage() {
+  const { data: profileData, error } = useCached('/profile');
+  const { data: filesData } = useCached('/files');
   const [tab, setTab] = useState('all');
-  const [toast, setToast] = useState('');
-  const [unread, setUnread] = useState(false);
-  const timer = useRef();
-  const location = useLocation();
-  const navigate = useNavigate();
-
-  useEffect(() => {
-    Promise.all([api('/profile'), api('/files')])
-      .then(([p, f]) => {
-        setProfile(p.profile);
-        setFiles(f.files);
-      })
-      .catch((e) => setError(e.message));
-    return () => clearTimeout(timer.current);
-  }, []);
-
-  // Check for new announcements on opening the board and on coming back to this tab.
-  useEffect(() => {
-    const check = () => {
-      if (document.visibilityState === 'visible') api('/announcements/unread').then((d) => setUnread(d.unread)).catch(() => {});
-    };
-    check();
-    document.addEventListener('visibilitychange', check);
-    return () => document.removeEventListener('visibilitychange', check);
-  }, []);
+  const profile = profileData?.profile;
+  const files = filesData?.files || [];
 
   const sections = useMemo(() => (profile ? buildSections(profile) : []), [profile]);
-
-  const showToast = (text, ms = 1400) => {
-    setToast(text);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setToast(''), ms);
-  };
-
-  // Message passed along by the page that sent the user here.
-  const message = location.state?.toast;
-  useEffect(() => {
-    if (!message) return;
-    showToast(message, 2500);
-    navigate('/', { replace: true, state: null });
-  }, [message, navigate]);
 
   const onCopy = async (value, label) => {
     try {
@@ -160,19 +114,7 @@ export default function BoardPage({ user, onLogout }) {
 
   return (
     <div className="board">
-      <header className="board-head">
-        <div className="row between">
-          <div className="brand small-brand"><img src="/favicon.svg" alt="" width="22" height="22" /> {user.name}</div>
-          <div className="row head-icons">
-            <button type="button" className="icon-btn" aria-label="Log out" title="Log out" onClick={onLogout}>
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={mdiLogout} fill="currentColor" /></svg>
-            </button>
-            <Link className="icon-btn" to="/announcements" title="Announcements" aria-label={unread ? 'Announcements, new' : 'Announcements'}>
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={mdiBullhorn} fill="currentColor" /></svg>
-              {unread && <span className="dot" />}
-            </Link>
-          </div>
-        </div>
+      <div className="board-head">
         <nav className="tabs">
           {tabs.map(([k, t]) => (
             <button key={k} className={`tab ${tab === k ? 'on' : ''}`} onClick={() => { setTab(k); window.scrollTo(0, 0); }}>
@@ -180,7 +122,7 @@ export default function BoardPage({ user, onLogout }) {
             </button>
           ))}
         </nav>
-      </header>
+      </div>
 
       <main className="board-main">
         {docs.length > 0 && (
@@ -221,13 +163,12 @@ export default function BoardPage({ user, onLogout }) {
         )}
       </main>
 
-      {toast && <div className="toast" role="status">{toast}</div>}
       <footer className="board-foot">
         <Link className="btn small" to="/setup">✎ Edit details</Link>
         <div className="row">
           <Link className="btn small primary" to="/companies/new">+ Add company</Link>
           <Link className="btn small" to="/companies" aria-label="Companies" title="Companies">
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d={mdiDomain} fill="currentColor" /></svg>
+            <Icon path={mdiDomain} size={16} />
           </Link>
         </div>
       </footer>

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, fileUrl, formatSize } from './api.js';
-import { GROUPS, LISTS, TEXTS, CUSTOM_LINK_FIELDS, MAX_ITEMS, MAX_FILE_BYTES, MAX_FILES, ALLOWED_EXT, emailSuffix } from '../../shared/schema.js';
+import { commit, mutate, peek, useCached } from './cache.js';
+import { canLeave, confirmDialog, useLeaveGuard } from './ui.jsx';
+import { GROUPS, LISTS, TEXTS, MAX_FILE_BYTES, MAX_FILES, ALLOWED_EXT, emailSuffix } from '../../shared/schema.js';
 
 function toDisplay(iso) {
   if (!iso) return '';
@@ -111,62 +112,6 @@ export function Field({ field, value, onChange }) {
   );
 }
 
-function AddLinkDialog({ onAdd, onClose }) {
-  const [link, setLink] = useState({ title: '', url: '' });
-  const ref = useRef(null);
-
-  useEffect(() => {
-    ref.current.showModal();
-  }, []);
-
-  const submit = (e) => {
-    e.preventDefault();
-    // React events pass through the portal, and this must not submit the page's own form.
-    e.stopPropagation();
-    onAdd({ title: link.title.trim(), url: link.url.trim() });
-    onClose();
-  };
-
-  return createPortal(
-    <dialog ref={ref} className="card dialog" aria-label="Add link" onClose={onClose}>
-      <form className="stack" onSubmit={submit}>
-        <h2>Add link</h2>
-        {CUSTOM_LINK_FIELDS.map((f) => (
-          <Field key={f.key} field={{ ...f, required: true }} value={link[f.key]} onChange={(v) => setLink((l) => ({ ...l, [f.key]: v }))} />
-        ))}
-        <div className="row dialog-actions">
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button className="btn primary">Add</button>
-        </div>
-      </form>
-    </dialog>,
-    document.body,
-  );
-}
-
-function CustomLinks({ links, onChange }) {
-  const [adding, setAdding] = useState(false);
-  return (
-    <>
-      {links.map((l, i) => (
-        <div className="field" key={i}>
-          <span className="row between">
-            <span className="ellipsis">{l.title || 'Link'}</span>
-            <button type="button" className="link danger" aria-label={`Remove ${l.title || 'link'}`}
-              onClick={() => onChange(links.filter((_, j) => j !== i))}>Remove</button>
-          </span>
-          <input type="text" inputMode="url" maxLength={300} aria-label={l.title || 'Link'} value={l.url}
-            onChange={(e) => onChange(links.map((x, j) => (j === i ? { ...x, url: e.target.value } : x)))} />
-        </div>
-      ))}
-      {links.length < MAX_ITEMS && (
-        <button type="button" className="btn dashed add-link" onClick={() => setAdding(true)}>+ Add link</button>
-      )}
-      {adding && <AddLinkDialog onAdd={(link) => onChange([...links, link])} onClose={() => setAdding(false)} />}
-    </>
-  );
-}
-
 function SkillsInput({ skills, onChange }) {
   const [draft, setDraft] = useState('');
   const add = (raw) => {
@@ -206,7 +151,9 @@ function SkillsInput({ skills, onChange }) {
   );
 }
 
-function Documents({ files, setFiles }) {
+function Documents() {
+  const { data, error: loadError } = useCached('/files');
+  const files = data?.files;
   const [label, setLabel] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -222,7 +169,7 @@ function Documents({ files, setFiles }) {
     setBusy(true);
     try {
       const res = await api('/files', { method: 'POST', body });
-      setFiles((prev) => [...prev, res.file]);
+      commit('/files', (d) => ({ files: [...d.files.filter((f) => f.id !== res.file.id), res.file] }));
       setLabel('');
     } catch (err) {
       setError(err.message);
@@ -233,14 +180,19 @@ function Documents({ files, setFiles }) {
   };
 
   const remove = async (f) => {
-    if (!window.confirm(`Delete ${f.label}?`)) return;
+    if (!(await confirmDialog({ title: `Delete ${f.label}?`, text: 'This cannot be undone.', action: 'Delete' }))) return;
+    setError('');
     try {
-      await api(`/files/${f.id}`, { method: 'DELETE' });
-      setFiles((prev) => prev.filter((x) => x.id !== f.id));
+      await mutate('/files', {
+        optimistic: (d) => ({ files: d.files.filter((x) => x.id !== f.id) }),
+        send: () => api(`/files/${f.id}`, { method: 'DELETE' }),
+      });
     } catch (err) {
       setError(err.message);
     }
   };
+
+  if (!files) return <p className="muted">{loadError || 'Loading…'}</p>;
 
   return (
     <div className="stack">
@@ -278,36 +230,20 @@ function Documents({ files, setFiles }) {
   );
 }
 
-export default function SetupPage({ user, onUser, onLogout }) {
+export default function SetupPage({ user, onUser }) {
   const navigate = useNavigate();
-  const [profile, setProfile] = useState(null);
-  const [files, setFiles] = useState([]);
+  const { data, error: loadError } = useCached('/profile');
+  const [edits, setEdits] = useState(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  const dirty = edits !== null;
+  const profile = edits || data?.profile;
 
-  useEffect(() => {
-    Promise.all([api('/profile'), api('/files')])
-      .then(([p, f]) => {
-        setProfile(p.profile);
-        setFiles(f.files);
-      })
-      .catch((e) => setError(e.message));
-  }, []);
+  useLeaveGuard(dirty);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e) => e.preventDefault();
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  if (!profile) return <div className="center muted">{loadError || 'Loading…'}</div>;
 
-  if (!profile) return <div className="center muted">{error || 'Loading…'}</div>;
-
-  const update = (fn) => {
-    setProfile((p) => fn(p));
-    setDirty(true);
-  };
+  const update = (fn) => setEdits((p) => fn(p || peek('/profile').profile));
   const setGroup = (g, k, v) => update((p) => ({ ...p, [g]: { ...p[g], [k]: v } }));
   const setItem = (l, i, k, v) => update((p) => ({ ...p, [l]: p[l].map((it, j) => (j === i ? { ...it, [k]: v } : it)) }));
 
@@ -317,13 +253,19 @@ export default function SetupPage({ user, onUser, onLogout }) {
     setError('');
     try {
       const res = await api('/profile', { method: 'PUT', body: { profile } });
-      setDirty(false);
+      commit('/profile', () => ({ profile: res.profile }));
+      setEdits(null);
       onUser(res.user);
       navigate('/');
     } catch (err) {
       setError(err.message);
       setSaving(false);
     }
+  };
+
+  const cancel = async (e) => {
+    e.preventDefault();
+    if (await canLeave()) navigate('/');
   };
 
   const sections = [
@@ -337,11 +279,10 @@ export default function SetupPage({ user, onUser, onLogout }) {
     ['documents', 'Documents'],
   ];
 
-  const renderList = (key) => {
+  const renderItems = (key) => {
     const l = LISTS.find((x) => x.key === key);
     return (
-      <section className="card section" id={key}>
-        <h2>{l.title}</h2>
+      <>
         {profile[key].map((item, i) => (
           <div className="item" key={i}>
             <div className="item-head">
@@ -371,9 +312,16 @@ export default function SetupPage({ user, onUser, onLogout }) {
         <button type="button" className="btn dashed" onClick={() => update((p) => ({ ...p, [key]: [...p[key], {}] }))}>
           + Add {l.item.toLowerCase()}
         </button>
-      </section>
+      </>
     );
   };
+
+  const renderList = (key) => (
+    <section className="card section" id={key}>
+      <h2>{LISTS.find((x) => x.key === key).title}</h2>
+      {renderItems(key)}
+    </section>
+  );
 
   return (
     <form className="setup" onSubmit={save}
@@ -383,7 +331,6 @@ export default function SetupPage({ user, onUser, onLogout }) {
           <h1>{user.setupDone ? 'Edit your details' : `Hi ${user.name}, fill in your details`}</h1>
           <p className="muted">Everything is optional. Only filled fields show up on your board.</p>
         </div>
-        {!user.setupDone && <button type="button" className="link" onClick={onLogout}>Switch profile</button>}
       </header>
       <nav className="jump">
         {sections.map(([id, t]) => <a key={id} href={`#${id}`}>{t}</a>)}
@@ -396,10 +343,8 @@ export default function SetupPage({ user, onUser, onLogout }) {
             {g.fields.map((f) => (
               <Field key={f.key} field={f} value={profile[g.key][f.key]} onChange={(v) => setGroup(g.key, f.key, v)} />
             ))}
-            {g.key === 'links' && (
-              <CustomLinks links={profile.customLinks} onChange={(customLinks) => update((p) => ({ ...p, customLinks }))} />
-            )}
           </div>
+          {g.key === 'links' && renderItems('customLinks')}
         </section>
       ))}
 
@@ -427,13 +372,13 @@ export default function SetupPage({ user, onUser, onLogout }) {
 
       <section className="card section" id="documents">
         <h2>Documents</h2>
-        <Documents files={files} setFiles={setFiles} />
+        <Documents />
       </section>
 
       <div className="savebar">
         {error && <span className="error" role="alert">{error}</span>}
         {user.setupDone && (
-          <Link className="btn" to="/" onClick={(e) => dirty && !window.confirm('Discard unsaved changes?') && e.preventDefault()}>
+          <Link className="btn" to="/" onClick={cancel}>
             Cancel
           </Link>
         )}

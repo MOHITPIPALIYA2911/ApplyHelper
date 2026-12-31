@@ -70,7 +70,7 @@ export function buildSections(p) {
       if (fields.length > 1) fields.unshift({ label: 'Full address', value: full });
     }
     if (g.key === 'links') {
-      for (const l of p.customLinks) fields.push({ label: l.title || 'Link', value: l.url });
+      for (const l of p.customLinks) if (l.url) fields.push({ label: l.title || 'Link', value: l.url });
     }
     push(g.key, g.title, [{ fields }]);
   }

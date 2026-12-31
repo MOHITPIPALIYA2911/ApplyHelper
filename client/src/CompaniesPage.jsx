@@ -1,7 +1,9 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from './api.js';
 import { formatDate, formatTime } from './board.js';
+import { mutate, useCached } from './cache.js';
+import { confirmDialog, showToast } from './ui.jsx';
 import { COMPANY_STATUSES } from '../../shared/schema.js';
 
 const REJECTED = 'Rejected';
@@ -21,7 +23,7 @@ function CompanyLog({ log }) {
   );
 }
 
-function CompanyTable({ companies, busyId, openLogs, onLog, onStatus, onDelete }) {
+function CompanyTable({ companies, openLogs, onLog, onStatus, onDelete }) {
   return (
     <div className="ctable-wrap">
       <table className="ctable">
@@ -53,7 +55,7 @@ function CompanyTable({ companies, busyId, openLogs, onLog, onStatus, onDelete }
                 </Cell>
                 <Cell label="Status" show>
                   <select className={`status ${c.status.toLowerCase()}`} aria-label={`Status of ${c.company}`} value={c.status}
-                    disabled={busyId === c.id} onChange={(e) => onStatus(c, e.target.value)}>
+                    disabled={c.pending} onChange={(e) => onStatus(c, e.target.value)}>
                     {COMPANY_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
                   </select>
                 </Cell>
@@ -61,8 +63,8 @@ function CompanyTable({ companies, busyId, openLogs, onLog, onStatus, onDelete }
                   <div className="actions">
                     <button type="button" className="btn small" aria-expanded={openLogs.has(c.id)} aria-label={`Log of ${c.company}`}
                       onClick={() => onLog(c.id)}>Log</button>
-                    <Link className="btn small" to={`/companies/${c.id}/edit`} aria-label={`Edit ${c.company}`}>Edit</Link>
-                    <button type="button" className="btn small danger" disabled={busyId === c.id} aria-label={`Delete ${c.company}`}
+                    {!c.pending && <Link className="btn small" to={`/companies/${c.id}/edit`} aria-label={`Edit ${c.company}`}>Edit</Link>}
+                    <button type="button" className="btn small danger" disabled={c.pending} aria-label={`Delete ${c.company}`}
                       onClick={() => onDelete(c)}>Delete</button>
                   </div>
                 </Cell>
@@ -79,18 +81,10 @@ function CompanyTable({ companies, busyId, openLogs, onLog, onStatus, onDelete }
 }
 
 export default function CompaniesPage() {
-  const [companies, setCompanies] = useState(null);
+  const { data, error } = useCached('/companies');
+  const companies = data?.companies;
   const [query, setQuery] = useState('');
-  const [busyId, setBusyId] = useState('');
   const [openLogs, setOpenLogs] = useState(() => new Set());
-  const [error, setError] = useState('');
-  const [toast, setToast] = useState('');
-  const timer = useRef();
-
-  useEffect(() => {
-    api('/companies').then((d) => setCompanies(d.companies)).catch((e) => setError(e.message));
-    return () => clearTimeout(timer.current);
-  }, []);
 
   const { active, rejected } = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -102,32 +96,22 @@ export default function CompaniesPage() {
 
   if (!companies) return <div className="center muted">{error || 'Loading…'}</div>;
 
-  const run = async (id, action) => {
-    setBusyId(id);
-    setError('');
-    try {
-      await action();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusyId('');
-    }
+  const onStatus = (c, status) => {
+    const replace = (next) => (d) => ({ ...d, companies: d.companies.map((x) => (x.id === c.id ? next(x) : x)) });
+    showToast(status === REJECTED ? `${c.company} moved to Rejected` : `${c.company}: ${status}`);
+    mutate('/companies', {
+      optimistic: replace((x) => ({ ...x, status })),
+      send: () => api(`/companies/${c.id}`, { method: 'PUT', body: { status } }),
+      done: (d, res) => replace(() => res.company)(d),
+    }).catch((e) => showToast(`${c.company} status was not saved: ${e.message}`, { error: true }));
   };
 
-  const onStatus = (c, status) => run(c.id, async () => {
-    const res = await api(`/companies/${c.id}`, { method: 'PUT', body: { status } });
-    setCompanies((list) => list.map((x) => (x.id === c.id ? res.company : x)));
-    setToast(status === REJECTED ? `${c.company} moved to Rejected` : `${c.company}: ${status}`);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setToast(''), 2000);
-  });
-
-  const onDelete = (c) => {
-    if (!window.confirm(`Delete ${c.company}? This cannot be undone.`)) return;
-    run(c.id, async () => {
-      await api(`/companies/${c.id}`, { method: 'DELETE' });
-      setCompanies((list) => list.filter((x) => x.id !== c.id));
-    });
+  const onDelete = async (c) => {
+    if (!(await confirmDialog({ title: `Delete ${c.company}?`, text: 'Its log is deleted too. This cannot be undone.', action: 'Delete' }))) return;
+    mutate('/companies', {
+      optimistic: (d) => ({ ...d, companies: d.companies.filter((x) => x.id !== c.id) }),
+      send: () => api(`/companies/${c.id}`, { method: 'DELETE' }),
+    }).catch((e) => showToast(`${c.company} was not deleted: ${e.message}`, { error: true }));
   };
 
   const onLog = (id) => setOpenLogs((open) => {
@@ -136,7 +120,7 @@ export default function CompaniesPage() {
     return next;
   });
 
-  const table = { busyId, openLogs, onLog, onStatus, onDelete };
+  const table = { openLogs, onLog, onStatus, onDelete };
 
   return (
     <div className="companies">
@@ -150,7 +134,6 @@ export default function CompaniesPage() {
       {companies.length > 0 && (
         <input type="search" aria-label="Search companies" placeholder="Search by company or role" value={query} onChange={(e) => setQuery(e.target.value)} />
       )}
-      {error && <span className="error" role="alert">{error}</span>}
 
       <section className="card">
         {active.length > 0 ? <CompanyTable companies={active} {...table} /> : (
@@ -166,7 +149,6 @@ export default function CompaniesPage() {
           <CompanyTable companies={rejected} {...table} />
         </details>
       )}
-      {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   );
 }

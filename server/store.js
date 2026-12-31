@@ -107,9 +107,6 @@ export async function mongoStore(uri) {
     async countAnnouncements() {
       return Announcement.countDocuments();
     },
-    async hasNewAnnouncement(userId, since) {
-      return Boolean(await Announcement.exists({ author: { $ne: userId }, createdAt: { $gt: since || new Date(0) } }));
-    },
     async getAnnouncement(id) {
       return ok(id) ? announcementOut(await Announcement.findById(id).lean()) : null;
     },
@@ -236,9 +233,6 @@ export async function fileStore(dir) {
     },
     async countAnnouncements() {
       return db.announcements.length;
-    },
-    async hasNewAnnouncement(userId, since) {
-      return db.announcements.some((a) => a.author !== userId && new Date(a.createdAt) > (since || 0));
     },
     async getAnnouncement(id) {
       return announcementOut(db.announcements.find((a) => a.id === id)) || null;
