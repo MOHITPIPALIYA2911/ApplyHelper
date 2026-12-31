@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { buddyLaugh } from './buddyEngine.js';
 import { clearCache, preload } from './cache.js';
 import { ThemeButton } from './ui.jsx';
 
@@ -98,6 +99,7 @@ export default function AuthPage({ onAuth }) {
     } catch (err) {
       await wave;
       // Red only when the server refused the PIN, not when it could not be reached.
+      if (err.status === 401) buddyLaugh('Galat password 😂');
       setPinStatus(err.status === 401 || err.status === 429 ? 'wrong' : '');
       setError(err.message);
       setPin('');

@@ -8,6 +8,7 @@ import SetupPage from './SetupPage.jsx';
 import BoardPage from './BoardPage.jsx';
 import AnnouncementFormPage from './AnnouncementFormPage.jsx';
 import AnnouncementsPage from './AnnouncementsPage.jsx';
+import Buddy from './Buddy.jsx';
 import Header from './Header.jsx';
 import CompaniesPage from './CompaniesPage.jsx';
 import CompanyFormPage from './CompanyFormPage.jsx';
@@ -16,6 +17,7 @@ export default function App() {
   return (
     <>
       <Pages />
+      <Buddy />
       <Toaster />
       <ConfirmHost />
     </>
