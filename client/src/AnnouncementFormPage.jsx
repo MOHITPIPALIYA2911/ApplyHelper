@@ -1,17 +1,22 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from './api.js';
-import { ANNOUNCEMENT_ITEM_FIELDS, MAX_ANNOUNCEMENT_ITEMS } from '../../shared/schema.js';
+import { drafts, mutate, refresh } from './cache.js';
+import { showToast, useLeaveGuard } from './ui.jsx';
+import { ANNOUNCEMENT_ITEM_FIELDS, MAX_ANNOUNCEMENT_ITEMS, normalizeAnnouncement } from '../../shared/schema.js';
 
 const isFilled = (row) => Object.values(row).some((v) => v.trim());
 
-export default function AnnouncementFormPage() {
+const DRAFT = 'announcement';
+
+export default function AnnouncementFormPage({ user }) {
   const navigate = useNavigate();
-  const [kind, setKind] = useState('structured');
-  const [rows, setRows] = useState([{}]);
-  const [text, setText] = useState('');
+  const [draft] = useState(() => drafts.get(DRAFT));
+  const [kind, setKind] = useState(draft?.kind || 'structured');
+  const [rows, setRows] = useState(draft?.rows || [{}]);
+  const [text, setText] = useState(draft?.text || '');
   const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
+  useLeaveGuard(rows.some(isFilled) || text.trim() !== '');
 
   // Typing in the last row opens the next one.
   const setCell = (i, key, value) => setRows((list) => {
@@ -20,17 +25,24 @@ export default function AnnouncementFormPage() {
     return next;
   });
 
-  const save = async (e) => {
+  // The page closes at once; the save finishes in the background.
+  const save = (e) => {
     e.preventDefault();
-    setSaving(true);
-    setError('');
-    try {
-      await api('/announcements', { method: 'POST', body: kind === 'structured' ? { kind, items: rows } : { kind, text } });
-      navigate('/announcements');
-    } catch (err) {
-      setError(err.message);
-      setSaving(false);
-    }
+    const body = normalizeAnnouncement({ kind, items: rows, text });
+    if (kind === 'rough' && !body.text) return setError('Write the announcement first.');
+    if (kind === 'structured' && body.items.length === 0) return setError('Enter at least one company.');
+    const temp = { ...body, id: `new-${Date.now()}`, authorName: user.name, createdAt: new Date().toISOString(), mine: true, isNew: false, pending: true };
+    const add = (d, a) => ({ announcements: [a, ...d.announcements.filter((x) => x.id !== a.id)] });
+    drafts.delete(DRAFT);
+    mutate('/announcements', {
+      optimistic: (d) => add(d, temp),
+      send: () => api('/announcements', { method: 'POST', body }),
+      done: (d, res) => add(d, { ...temp, id: res.id, pending: false }),
+    }).then(() => refresh('/announcements').catch(() => {}), (err) => {
+      drafts.set(DRAFT, { kind, rows, text });
+      showToast(`Announcement was not posted: ${err.message} Open the form again to retry.`, { error: true });
+    });
+    navigate('/announcements');
   };
 
   return (
@@ -61,8 +73,8 @@ export default function AnnouncementFormPage() {
       </section>
       <div className="savebar">
         {error && <span className="error" role="alert">{error}</span>}
-        <Link className="btn" to="/announcements">Cancel</Link>
-        <button className="btn primary" disabled={saving}>{saving ? 'Posting…' : 'Post'}</button>
+        <Link className="btn" to="/announcements" onClick={() => drafts.delete(DRAFT)}>Cancel</Link>
+        <button className="btn primary">Post</button>
       </div>
     </form>
   );

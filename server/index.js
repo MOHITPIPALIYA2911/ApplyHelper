@@ -251,10 +251,6 @@ app.get('/api/announcements', requireAuth, async (req, res) => {
   res.json({ announcements });
 });
 
-app.get('/api/announcements/unread', requireAuth, async (req, res) => {
-  res.json({ unread: await store.hasNewAnnouncement(req.user.id, req.user.announcementsSeenAt) });
-});
-
 // The client sends the time of the newest announcement it showed, so one posted meanwhile stays unread.
 app.post('/api/announcements/seen', requireAuth, async (req, res) => {
   const at = new Date(str(req.body?.at));
@@ -303,6 +299,8 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 // ---------- client ----------
 const dist = path.join(root, 'client', 'dist');
 if (fs.existsSync(dist)) {
+  // Built files have a hash in their name, so browsers can keep them.
+  app.use('/assets', express.static(path.join(dist, 'assets'), { immutable: true, maxAge: '1y' }));
   app.use(express.static(dist));
   app.get('/{*splat}', (req, res) => res.sendFile(path.join(dist, 'index.html')));
 }

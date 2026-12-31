@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
+import { clearCache, preload } from './cache.js';
+import { ThemeButton } from './ui.jsx';
+
+const WAVE_MS = 700; // matches the pin-wave animation in styles.css
+const RIGHT_MS = 450;
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const COLORS = ['#2f5bea', '#d9480f', '#0c8599', '#7048e8'];
 
@@ -11,8 +17,11 @@ function Avatar({ name, index }) {
   );
 }
 
-function PinInput({ value, onChange, label = '6-digit PIN', disabled, autoFocus = true }) {
+// status: '' while typing, 'checking' during the wave, then 'right' or 'wrong'.
+function PinInput({ value, onChange, label = '6-digit PIN', disabled, autoFocus = true, status = '' }) {
   const ref = useRef(null);
+  // The rejected PIN is already cleared, but its dots stay until the user types again.
+  const dots = status === 'wrong' ? 6 : value.length;
   useEffect(() => {
     if (autoFocus && !disabled) ref.current?.focus();
   }, [autoFocus, disabled]);
@@ -28,11 +37,12 @@ function PinInput({ value, onChange, label = '6-digit PIN', disabled, autoFocus 
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
+        onKeyDown={(e) => status === 'wrong' && e.key === 'Backspace' && onChange('')}
       />
-      <span className="pin-boxes" aria-hidden="true">
+      <span className={`pin-boxes ${status}`} aria-hidden="true">
         {Array.from({ length: 6 }, (_, i) => (
-          <span key={i} className={`pin-box ${i < value.length ? 'filled' : ''} ${i === value.length ? 'active' : ''}`}>
-            {i < value.length ? '•' : ''}
+          <span key={i} className={`pin-box ${i < dots ? 'filled' : ''} ${i === dots ? 'active' : ''}`} style={{ '--i': i }}>
+            {i < dots ? '•' : ''}
           </span>
         ))}
       </span>
@@ -50,6 +60,7 @@ export default function AuthPage({ onAuth }) {
   const [inviteCode, setInviteCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [pinStatus, setPinStatus] = useState('');
 
   const load = () => {
     setLoadError('');
@@ -64,17 +75,30 @@ export default function AuthPage({ onAuth }) {
     setName('');
     setInviteCode('');
     setError('');
+    setPinStatus('');
   };
 
   const login = async (value) => {
+    if (busy) return;
     setPin(value);
-    if (value.length < 6 || busy) return;
+    setPinStatus('');
+    if (value.length < 6) return;
     setBusy(true);
     setError('');
+    setPinStatus('checking');
+    const wave = wait(WAVE_MS);
     try {
       const { user } = await api('/auth/login', { method: 'POST', body: { id: selected.id, pin: value } });
+      clearCache();
+      preload(); // load the board while the animation finishes
+      await wave;
+      setPinStatus('right');
+      await wait(RIGHT_MS);
       onAuth(user);
     } catch (err) {
+      await wave;
+      // Red only when the server refused the PIN, not when it could not be reached.
+      setPinStatus(err.status === 401 || err.status === 429 ? 'wrong' : '');
       setError(err.message);
       setPin('');
       setBusy(false);
@@ -111,9 +135,9 @@ export default function AuthPage({ onAuth }) {
         <Avatar name={selected.name} index={selected.index} />
         <h1>{selected.name}</h1>
         <p className="muted">Enter your 6-digit PIN</p>
-        <PinInput value={pin} onChange={login} disabled={busy} />
+        <PinInput value={pin} onChange={login} disabled={busy} status={pinStatus} />
         {error && <div className="error" role="alert">{error}</div>}
-        <button className="link" onClick={reset}>Back</button>
+        <button className="link" onClick={reset} disabled={busy}>Back</button>
       </div>
     );
   } else if (creating) {
@@ -163,7 +187,10 @@ export default function AuthPage({ onAuth }) {
   return (
     <div className="center">
       <div className="card auth">
-        <div className="brand"><img src="/favicon.svg" alt="" width="26" height="26" /> ApplyKit</div>
+        <div className="row between">
+          <div className="brand"><img src="/favicon.svg" alt="" width="26" height="26" /> ApplyKit</div>
+          <ThemeButton />
+        </div>
         {body}
       </div>
     </div>
